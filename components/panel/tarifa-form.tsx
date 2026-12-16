@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { MoneyInput } from "@/components/ui/money-input";
 
 type Result = { error?: string };
 
@@ -33,13 +34,17 @@ export function TarifaForm({
   const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [resetKey, setResetKey] = useState(0);
 
   function onSubmit(fd: FormData) {
     setError(null);
     start(async () => {
       const res = await crearAction(fd);
       if (res?.error) setError(res.error);
-      else formRef.current?.reset();
+      else {
+        formRef.current?.reset();
+        setResetKey((k) => k + 1);
+      }
     });
   }
 
@@ -50,7 +55,7 @@ export function TarifaForm({
       className="space-y-4 rounded-2xl border border-white/8 bg-surface/50 p-5"
     >
       <input type="hidden" name="slug" value={slug} />
-      <p className="text-sm font-semibold text-white">Nueva tarifa</p>
+      <p className="text-sm font-semibold text-white">Nueva franja con otro precio</p>
 
       <div>
         <span className="mb-1.5 block text-xs font-medium text-slate-400">Días</span>
@@ -83,16 +88,8 @@ export function TarifaForm({
           <input type="time" name="end" required defaultValue="12:00" className={inputClass} />
         </label>
         <label className="flex flex-col gap-1 text-xs text-slate-400">
-          Precio por hora ($)
-          <input
-            type="number"
-            name="hourly"
-            min={0}
-            step={1}
-            required
-            placeholder="30000"
-            className={inputClass}
-          />
+          Precio por hora
+          <MoneyInput key={resetKey} name="hourly" placeholder="30.000" />
         </label>
         <label className="flex flex-col gap-1 text-xs text-slate-400">
           Aplica a
@@ -114,7 +111,7 @@ export function TarifaForm({
         disabled={pending}
         className="rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-2.5 text-sm font-semibold text-[#06121f] disabled:opacity-60"
       >
-        {pending ? "Guardando…" : "Agregar tarifa"}
+        {pending ? "Guardando…" : "Agregar franja"}
       </button>
     </form>
   );

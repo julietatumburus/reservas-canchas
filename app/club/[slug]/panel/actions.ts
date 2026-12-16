@@ -85,7 +85,6 @@ export async function agregarHorario(formData: FormData) {
     .filter((n) => Number.isInteger(n) && n > 0 && n <= 600);
   const startMinutes = timeToMinutes(String(formData.get("start") ?? ""));
   const endMinutes = timeToMinutes(String(formData.get("end") ?? ""));
-  const price = Math.max(0, Math.round(Number(formData.get("price") ?? 0)));
 
   if (
     dias.length === 0 ||
@@ -104,7 +103,8 @@ export async function agregarHorario(formData: FormData) {
       startMinutes,
       endMinutes,
       slotMinutes,
-      priceCents: price * 100,
+      // El precio sale de Tarifas (precio por hora × duración).
+      priceCents: 0,
     })),
   );
 
@@ -142,7 +142,10 @@ export async function actualizarAjustes(formData: FormData) {
     : "NONE";
 
   // En el form la seña fija se carga en pesos; se persiste en centavos.
-  const fixedPesos = Math.max(0, Math.round(Number(formData.get("depositAmount") ?? 0)));
+  const fixedPesos = Math.min(
+    99_999_999,
+    Math.max(0, Math.round(Number(String(formData.get("depositAmount") ?? "0").replace(/\D/g, "")) || 0)),
+  );
   const depositAmountCents = fixedPesos * 100;
   const depositPercent = Math.min(
     100,
@@ -189,6 +192,20 @@ export async function desconectarMercadoPago(formData: FormData) {
 
 // ---- Tarifas por franja horaria -------------------------------------------
 
+/** Precio por hora base del club (lo usa todo turno que no caiga en una franja). */
+export async function guardarPrecioHora(formData: FormData) {
+  const slug = String(formData.get("slug"));
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const pesos = Math.min(
+    99_999_999,
+    Math.max(0, Math.round(Number(String(formData.get("hourly") ?? "0").replace(/\D/g, "")) || 0)),
+  );
+  await prisma.club.update({ where: { id: club.id }, data: { baseHourlyCents: pesos * 100 } });
+  revalidatePath(`/club/${slug}/panel/tarifas`);
+  revalidatePath(`/club/${slug}/panel/reservas`);
+  revalidatePath(`/club/${slug}`);
+}
+
 export async function crearTarifa(formData: FormData): Promise<ReservaResult> {
   const slug = String(formData.get("slug"));
   const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
@@ -201,7 +218,7 @@ export async function crearTarifa(formData: FormData): Promise<ReservaResult> {
   const endRaw = String(formData.get("end") ?? "");
   // "00:00" como fin = medianoche (fin del día).
   const endMinutes = endRaw === "00:00" ? 24 * 60 : timeToMinutes(endRaw);
-  const pesos = Math.round(Number(formData.get("hourly") ?? 0));
+  const pesos = Math.round(Number(String(formData.get("hourly") ?? "0").replace(/\D/g, "")) || 0);
   const sportRaw = String(formData.get("sport") ?? "");
   const sport = (SPORTS as readonly string[]).includes(sportRaw) ? (sportRaw as Sport) : null;
 

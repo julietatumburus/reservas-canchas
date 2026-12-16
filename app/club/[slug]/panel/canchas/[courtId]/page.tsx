@@ -46,8 +46,11 @@ export default async function HorariosPage({
         Horarios · {court.name}
       </h1>
       <p className="mt-1 text-sm text-slate-400">
-        Elegí los días, el rango horario, las duraciones de turno y el precio. Se
-        crea una ventana por cada día y duración; los turnos se generan solos.
+        Elegí los días, el horario y las duraciones de turno. El precio sale solo de{" "}
+        <Link href={`/club/${slug}/panel/tarifas`} className="text-brand-300 hover:underline">
+          Tarifas
+        </Link>{" "}
+        (precio por hora × duración).
       </p>
 
       {canEdit && (
@@ -82,7 +85,7 @@ export default async function HorariosPage({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs text-slate-400">
               Desde
               <input type="time" name="start" required defaultValue="08:00" className={inputClass} />
@@ -91,15 +94,11 @@ export default async function HorariosPage({
               Hasta
               <input type="time" name="end" required defaultValue="23:00" className={inputClass} />
             </label>
-            <label className="flex flex-col gap-1 text-xs text-slate-400">
-              Precio ($)
-              <input type="number" name="price" min={0} step={1} defaultValue={0} className={inputClass} />
-            </label>
           </div>
 
           <div>
             <span className="mb-1.5 block text-xs font-medium text-slate-400">
-              Duraciones de turno (min)
+              Duraciones que se pueden reservar
             </span>
             <div className="flex flex-wrap gap-2">
               {DURACIONES.map((m) => (
@@ -111,7 +110,7 @@ export default async function HorariosPage({
                     type="checkbox"
                     name="duraciones"
                     value={m}
-                    defaultChecked={m === 90}
+                    defaultChecked
                     className="accent-brand-400"
                   />
                   {m}′
@@ -119,7 +118,9 @@ export default async function HorariosPage({
               ))}
             </div>
             <p className="mt-1.5 text-xs text-slate-500">
-              Si las de 90 y 120 tienen distinto precio, cargalas por separado.
+              {club.baseHourlyCents > 0
+                ? `Con ${formatCents(club.baseHourlyCents)}/h: 60′ = ${formatCents(club.baseHourlyCents)} · 90′ = ${formatCents(Math.round((club.baseHourlyCents * 1.5) / 100) * 100)} · 120′ = ${formatCents(club.baseHourlyCents * 2)}`
+                : "Cargá el precio por hora en Tarifas para que los turnos tengan precio."}
             </p>
           </div>
 
@@ -155,7 +156,12 @@ export default async function HorariosPage({
                         <p className="text-sm text-slate-200">
                           {minutesToTime(a.startMinutes)}–{minutesToTime(a.endMinutes)} ·{" "}
                           <span className="text-brand-300">turnos de {a.slotMinutes}′</span> ·{" "}
-                          {a.priceCents > 0 ? formatCents(a.priceCents) : "sin precio"} ·{" "}
+                          {club.baseHourlyCents > 0
+                            ? formatCents(Math.round((club.baseHourlyCents * a.slotMinutes) / 60 / 100) * 100)
+                            : a.priceCents > 0
+                              ? formatCents(a.priceCents)
+                              : "sin precio"}{" "}
+                          ·{" "}
                           {slots.length} turno(s)
                         </p>
                         {canEdit && (

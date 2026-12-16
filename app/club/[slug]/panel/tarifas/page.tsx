@@ -1,9 +1,9 @@
 import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { DAYS, minutesToTime, formatCents } from "@/lib/slots";
-import { priceForSlot } from "@/lib/pricing";
 import { TarifaForm } from "@/components/panel/tarifa-form";
-import { crearTarifa, borrarTarifa } from "../actions";
+import { crearTarifa, borrarTarifa, guardarPrecioHora } from "../actions";
+import { MoneyInput } from "@/components/ui/money-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -36,44 +36,68 @@ export default async function TarifasPage({ params }: { params: Promise<{ slug: 
   ]);
   const sports = [...new Set(courts.map((c) => c.sport))];
 
-  // Ejemplo de cálculo con la primera regla y su vecina, para que se entienda.
-  const ejemplo = (() => {
-    const lunes = rules.filter((r) => r.days.includes(1) && r.sport === null);
-    if (lunes.length < 2) return null;
-    const a = lunes[0];
-    const s = Math.max(a.startMinutes, a.endMinutes - 30);
-    const e = s + 90;
-    const cents = priceForSlot({
-      rules,
-      sport: "-", // solo tarifas generales
-      dayOfWeek: 1,
-      startMinutes: s,
-      endMinutes: e,
-      fallbackCents: 0,
-    });
-    return `Un turno de 90′ el lunes de ${minutesToTime(s)} a ${minutesToTime(e)} cuesta ${formatCents(cents)}.`;
-  })();
+  const base = club.baseHourlyCents;
+  const DURS = [60, 90, 120];
+  const precio = (min: number) => formatCents(Math.round((base * min) / 60 / 100) * 100);
 
   return (
     <div>
       <h1 className="text-2xl font-bold tracking-tight text-white">Tarifas</h1>
       <p className="mt-1 max-w-2xl text-sm text-slate-400">
-        Precio por hora según la franja horaria. El precio de cada turno se
-        calcula solo: si un turno cruza dos franjas, se cobra cada parte con su
-        tarifa. Una tarifa de un deporte tiene prioridad sobre la general. Donde
-        no haya tarifa, se usa el precio cargado en los horarios de la cancha.
+        Cargás el precio por hora y cada turno se calcula solo según su duración.
+        Si querés cobrar distinto en algún horario (ej. noche o fin de semana),
+        agregá una franja.
+      </p>
+
+      <section className="mt-6 max-w-2xl rounded-2xl border border-brand-400/25 bg-brand-500/[0.05] p-5">
+        <p className="text-sm font-semibold text-white">Precio por hora</p>
+        {canEdit ? (
+          <form action={guardarPrecioHora} className="mt-3 flex flex-wrap items-center gap-3">
+            <input type="hidden" name="slug" value={slug} />
+            <MoneyInput name="hourly" defaultValue={Math.round(base / 100)} className="w-44" placeholder="30.000" />
+            <span className="text-sm text-slate-400">por hora</span>
+            <SubmitButton
+              pendingText="Guardando…"
+              className="rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2.5 text-sm font-semibold text-[#06121f]"
+            >
+              Guardar
+            </SubmitButton>
+          </form>
+        ) : (
+          <p className="mt-2 text-2xl font-bold text-white">{formatCents(base)}/h</p>
+        )}
+        {base > 0 ? (
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            {DURS.map((m) => (
+              <div key={m} className="rounded-xl border border-white/8 bg-surface/60 px-3 py-2.5 text-center">
+                <p className="text-xs text-slate-400">{m === 60 ? "1 hora" : m === 90 ? "1 h 30′" : "2 horas"}</p>
+                <p className="mt-0.5 font-semibold tabular-nums text-white">{precio(m)}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-amber-300">
+            Todavía no cargaste el precio por hora: los turnos se muestran sin precio.
+          </p>
+        )}
+      </section>
+
+      <h2 className="mt-10 text-lg font-semibold text-white">Franjas con otro precio (opcional)</h2>
+      <p className="mt-1 max-w-2xl text-sm text-slate-400">
+        Pisan el precio por hora en ese rango. Si un turno cruza de una franja a otra,
+        cada parte se cobra con su precio. Una franja de un deporte tiene prioridad sobre la general.
       </p>
 
       {canEdit && (
-        <div className="mt-6">
+        <div className="mt-4 max-w-2xl">
           <TarifaForm slug={slug} sports={sports} crearAction={crearTarifa} />
         </div>
       )}
 
-      <div className="mt-6 space-y-3">
+      <div className="mt-6 max-w-2xl space-y-3">
         {rules.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-white/10 bg-surface/30 px-5 py-8 text-center text-sm text-slate-400">
-            Sin tarifas por franja. Ej.: de 09:00 a 12:00 $30.000/h y de 12:00 a 22:00 $20.000/h.
+            Sin franjas: todos los turnos usan el precio por hora. Ej. de franja: de 18:00 a 23:00 $40.000/h.
           </p>
         ) : (
           rules.map((r) => (
@@ -107,7 +131,6 @@ export default async function TarifasPage({ params }: { params: Promise<{ slug: 
         )}
       </div>
 
-      {ejemplo && <p className="mt-4 text-sm text-slate-400">{ejemplo}</p>}
     </div>
   );
 }

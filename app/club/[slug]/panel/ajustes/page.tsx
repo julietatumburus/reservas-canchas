@@ -1,4 +1,5 @@
 import { requireClubAccess } from "@/lib/club";
+import { DepositFields } from "@/components/panel/deposit-fields";
 import { formatCents } from "@/lib/slots";
 import { PushToggle } from "@/components/panel/push-toggle";
 import { actualizarAjustes, desconectarMercadoPago } from "../actions";
@@ -136,7 +137,7 @@ export default async function AjustesPage({
               max={365}
               defaultValue={club.bookingWindowDays}
               disabled={!canEdit}
-              className={inputClass + " w-28"}
+              className={inputClass + " w-28 tabular-nums"}
             />
             <span className="text-sm text-slate-400">días</span>
           </div>
@@ -161,54 +162,12 @@ export default async function AjustesPage({
             MercadoPago aprueba el pago.
           </p>
 
-          <label className="mt-3 block text-xs text-slate-400">
-            Modo
-            <select
-              name="depositMode"
-              defaultValue={club.depositMode}
-              disabled={!canEdit}
-              className={inputClass + " mt-1"}
-            >
-              <option value="NONE">Sin seña (turno confirmado al instante)</option>
-              <option value="PERCENT">Porcentaje del precio</option>
-              <option value="FIXED">Monto fijo</option>
-            </select>
-          </label>
-
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="block text-xs text-slate-400">
-              Porcentaje (%)
-              <input
-                type="number"
-                name="depositPercent"
-                min={0}
-                max={100}
-                step={1}
-                defaultValue={club.depositPercent}
-                disabled={!canEdit}
-                className={inputClass + " mt-1"}
-              />
-              <span className="mt-1 block text-[11px] text-slate-500">
-                Solo se usa si el modo es &quot;Porcentaje&quot;.
-              </span>
-            </label>
-
-            <label className="block text-xs text-slate-400">
-              Monto fijo ($)
-              <input
-                type="number"
-                name="depositAmount"
-                min={0}
-                step={1}
-                defaultValue={Math.round((club.depositAmountCents || 0) / 100)}
-                disabled={!canEdit}
-                className={inputClass + " mt-1"}
-              />
-              <span className="mt-1 block text-[11px] text-slate-500">
-                Solo se usa si el modo es &quot;Monto fijo&quot;.
-              </span>
-            </label>
-          </div>
+          <DepositFields
+            mode={club.depositMode}
+            percent={club.depositPercent}
+            amountPesos={Math.round((club.depositAmountCents || 0) / 100)}
+            disabled={!canEdit}
+          />
 
           {club.mpEnabled ? (
             <>
@@ -238,8 +197,11 @@ export default async function AjustesPage({
             </p>
           )}
 
-          <label className="mt-3 block text-xs text-slate-400">
-            Tiempo para pagar la seña (min)
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-xs font-medium text-slate-400">
+              Tiempo para pagar la seña
+            </span>
+            <span className="flex items-center gap-2">
             <input
               type="number"
               name="proofWindowMinutes"
@@ -248,9 +210,11 @@ export default async function AjustesPage({
               step={1}
               defaultValue={club.proofWindowMinutes}
               disabled={!canEdit}
-              className={inputClass + " mt-1 w-28"}
+              className={inputClass + " block w-28 tabular-nums"}
             />
-            <span className="mt-1 block text-[11px] text-slate-500">
+            <span className="text-sm text-slate-400">minutos</span>
+            </span>
+            <span className="mt-1.5 block text-[11px] text-slate-500">
               Si no paga (o no manda el comprobante) en ese tiempo, el turno se
               libera solo.
             </span>
@@ -268,17 +232,17 @@ export default async function AjustesPage({
             </p>
 
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-slate-400">
-                Tu WhatsApp
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-xs font-medium text-slate-400">Tu WhatsApp</span>
                 <input
                   name="whatsappPhone"
                   type="tel"
                   placeholder="+54 9 11 5555 5555"
                   defaultValue={club.whatsappPhone ?? ""}
                   disabled={!canEdit}
-                  className={inputClass + " mt-1"}
+                  className={inputClass + " block w-full"}
                 />
-                <span className="mt-1 block text-[11px] text-slate-500">
+                <span className="mt-1.5 block text-[11px] text-slate-500">
                   Formato internacional, sin espacios opcional.
                 </span>
               </label>

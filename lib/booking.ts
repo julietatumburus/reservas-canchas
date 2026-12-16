@@ -88,6 +88,9 @@ export async function loadDaySlots(
     }),
     loadPriceRules(clubId),
   ]);
+  const baseHourlyCents =
+    (await prisma.club.findUnique({ where: { id: clubId }, select: { baseHourlyCents: true } }))
+      ?.baseHourlyCents ?? 0;
 
   const slotsByCourt: Record<string, AgendaSlot[]> = {};
   for (const court of courts) {
@@ -141,6 +144,7 @@ export async function loadDaySlots(
           dayOfWeek: dow,
           startMinutes: slot.startMinutes,
           endMinutes: d.endMinutes,
+          baseHourlyCents,
           fallbackCents: d.priceCents,
         }),
       }));
@@ -209,6 +213,9 @@ export async function validarSlot(
   }
   const price = priceForSlot({
     rules: await loadPriceRules(court.clubId),
+    baseHourlyCents: (
+      await prisma.club.findUnique({ where: { id: court.clubId }, select: { baseHourlyCents: true } })
+    )?.baseHourlyCents,
     sport: court.sport,
     dayOfWeek: dow,
     startMinutes,

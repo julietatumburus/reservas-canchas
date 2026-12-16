@@ -36,6 +36,18 @@ export default async function AdminLayout({
               Clubes
             </Link>
             <Link
+              href="/admin/usuarios"
+              className="text-sm font-medium text-slate-200 hover:text-white"
+            >
+              Usuarios
+            </Link>
+            <Link
+              href="/admin/invitaciones"
+              className="text-sm font-medium text-slate-200 hover:text-white"
+            >
+              Invitaciones
+            </Link>
+            <Link
               href="/admin/consultas"
               className="text-sm font-medium text-slate-200 hover:text-white"
             >

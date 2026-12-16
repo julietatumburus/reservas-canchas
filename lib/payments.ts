@@ -69,6 +69,8 @@ export async function fetchMpPayment(
 ): Promise<{
   status: string;
   externalReference: string | null;
+  amount: number | null;
+  currency: string | null;
 } | null> {
   const client = new MercadoPagoConfig({ accessToken });
   const pay = new Payment(client);
@@ -77,6 +79,8 @@ export async function fetchMpPayment(
     return {
       status: result.status ?? "unknown",
       externalReference: result.external_reference ?? null,
+      amount: typeof result.transaction_amount === "number" ? result.transaction_amount : null,
+      currency: result.currency_id ?? null,
     };
   } catch (e) {
     console.error("MercadoPago: no se pudo leer el pago", mpPaymentId, e);

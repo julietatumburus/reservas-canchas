@@ -57,7 +57,7 @@ async function handle(ourPaymentId: string | null, mpPaymentId: string | null) {
 
   const ours = await prisma.payment.findUnique({
     where: { id: ourPaymentId },
-    select: { id: true, clubId: true },
+    select: { id: true, clubId: true, amountCents: true, currency: true },
   });
   if (!ours) return;
 
@@ -70,6 +70,20 @@ async function handle(ourPaymentId: string | null, mpPaymentId: string | null) {
   if (!pay || pay.externalReference !== ours.id) return;
 
   const status = mapMpStatus(pay.status);
+  // El monto y la moneda tienen que coincidir con lo que cobramos.
+  if (status === "APPROVED") {
+    const cents = pay.amount === null ? null : Math.round(pay.amount * 100);
+    if (cents === null || cents < ours.amountCents || (pay.currency && pay.currency !== ours.currency)) {
+      console.warn("MP: pago aprobado con monto/moneda distintos, no se confirma", {
+        paymentId: ours.id,
+        mpPaymentId,
+        esperado: ours.amountCents,
+        recibido: cents,
+        currency: pay.currency,
+      });
+      return;
+    }
+  }
 
   await prisma.payment.update({
     where: { id: ours.id },
@@ -123,11 +137,10 @@ export async function POST(request: Request) {
     // body inválido -> ignorar
   }
 
+  if (!mpPaymentId) return NextResponse.json({ ok: true });
   const secret = process.env.MP_WEBHOOK_SECRET;
-  if (secret && mpPaymentId) {
-    if (!verifySignature(request, mpPaymentId, secret)) {
-      return NextResponse.json({ error: "invalid signature" }, { status: 401 });
-    }
+  if (secret && !verifySignature(request, mpPaymentId, secret)) {
+    return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }
 
   await handle(pid, mpPaymentId);
@@ -140,11 +153,10 @@ export async function GET(request: Request) {
   const id = url.searchParams.get("id") ?? url.searchParams.get("data.id");
   if (topic !== "payment") return NextResponse.json({ ok: true });
 
+  if (!id) return NextResponse.json({ ok: true });
   const secret = process.env.MP_WEBHOOK_SECRET;
-  if (secret && id) {
-    if (!verifySignature(request, id, secret)) {
-      return NextResponse.json({ error: "invalid signature" }, { status: 401 });
-    }
+  if (secret && !verifySignature(request, id, secret)) {
+    return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }
 
   await handle(url.searchParams.get("pid"), id);

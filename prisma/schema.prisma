@@ -156,6 +156,11 @@ model User {
   // Hash scrypt de la contraseña (login con email + contraseña). null = solo
   // entra con Google. Se setea recién después de validar el email con código.
   passwordHash  String?
+  // Se incrementa al cambiar la contraseña / bloquear la cuenta: invalida
+  // todas las sesiones (JWT) abiertas de este usuario.
+  sessionVersion Int      @default(0)
+  // Cuenta bloqueada por el superadmin (no puede entrar ni reservar).
+  blockedAt      DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -477,4 +482,32 @@ model ContactRequest {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// Registro de acciones sensibles del superadmin (suplantar, eliminar, bloquear,
+// invitaciones). Se guarda el email además del id por si el usuario se borra.
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actorEmail  String
+  action      String
+  targetId    String?
+  targetEmail String?
+  meta        Json?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Invitación de un solo uso para dar de alta un club (/registrar-club?invite=…).
+// En la DB solo queda el hash del token.
+model ClubInvite {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  note      String?
+  createdBy String
+  expires   DateTime
+  usedAt    DateTime?
+  usedBy    String?
+  createdAt DateTime  @default(now())
 }

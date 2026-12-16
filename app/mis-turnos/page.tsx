@@ -181,7 +181,12 @@ function BookingCard({
             Ir al club
             <ArrowRightIcon width={12} height={12} className="ml-1 inline" />
           </Link>
-          {canCancel && (
+          {canCancel && booking.payment?.status === "APPROVED" && (
+            <span className="max-w-[11rem] text-right text-[11px] leading-tight text-slate-400">
+              Con seña pagada: para cancelar escribile al club.
+            </span>
+          )}
+          {canCancel && booking.payment?.status !== "APPROVED" && (
             <form action={cancelarMiTurno}>
               <input type="hidden" name="id" value={booking.id} />
               <SubmitButton

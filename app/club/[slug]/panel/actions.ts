@@ -432,13 +432,14 @@ export async function editarReserva(formData: FormData) {
 
 // ---- Alumnos de una clase grupal ------------------------------------------
 
-async function recalcularClase(bookingId: string) {
+// Siempre acotado al club del que llama (aislamiento entre tenants).
+async function recalcularClase(bookingId: string, clubId: string) {
   const agg = await prisma.classAttendee.aggregate({
-    where: { bookingId },
+    where: { bookingId, booking: { clubId } },
     _sum: { priceCents: true },
   });
-  await prisma.booking.update({
-    where: { id: bookingId },
+  await prisma.booking.updateMany({
+    where: { id: bookingId, clubId },
     data: { priceCents: agg._sum.priceCents ?? 0 },
   });
 }
@@ -462,7 +463,7 @@ export async function agregarAlumno(formData: FormData) {
   await prisma.classAttendee.create({
     data: { bookingId, name, phone, priceCents: pesos * 100 },
   });
-  await recalcularClase(bookingId);
+  await recalcularClase(bookingId, club.id);
   revalidatePath(`/club/${slug}/panel/reservas`);
   revalidatePath(`/club/${slug}/panel/reservas/${bookingId}/editar`);
 }
@@ -473,10 +474,11 @@ export async function quitarAlumno(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const { club } = await requireClubAccess(slug);
 
-  await prisma.classAttendee.deleteMany({
+  const { count } = await prisma.classAttendee.deleteMany({
     where: { id, booking: { id: bookingId, clubId: club.id } },
   });
-  await recalcularClase(bookingId);
+  if (count === 0) return;
+  await recalcularClase(bookingId, club.id);
   revalidatePath(`/club/${slug}/panel/reservas`);
   revalidatePath(`/club/${slug}/panel/reservas/${bookingId}/editar`);
 }

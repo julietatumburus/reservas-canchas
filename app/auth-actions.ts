@@ -1,18 +1,20 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { sendSecurityNotice } from "@/lib/email";
+import { hit, clientIp, MIN, HOUR } from "@/lib/rate-limit";
 import { AuthError } from "next-auth";
 import { prisma } from "@/lib/prisma";
 import { signIn } from "@/lib/auth";
 import { hashPassword, passwordError } from "@/lib/password";
+import { safeDest as safeDestPath } from "@/lib/safe-dest";
 import { sendCode, consumeCode, createLoginToken, isValidEmail, normEmail } from "@/lib/otp";
 
 export type FormState = { error?: string; info?: string };
 
-/** Solo destinos internos (evita open redirect). */
 function safeDest(raw: FormDataEntryValue | null): string {
-  const d = String(raw ?? "");
-  return d.startsWith("/") && !d.startsWith("//") ? d : "/post-login";
+  return safeDestPath(typeof raw === "string" ? raw : "");
 }
 
 async function entrarConToken(email: string, dest: string) {
@@ -33,14 +35,11 @@ export async function ingresarConPassword(_prev: FormState, fd: FormData): Promi
     await signIn("password", { email, password, redirectTo: dest });
   } catch (err) {
     if (err instanceof AuthError) {
-      const u = await prisma.user.findUnique({ where: { email }, select: { passwordHash: true } });
-      if (u && !u.passwordHash) {
-        return {
-          error:
-            "Esta cuenta entra con Google. Usá “Continuar con Google” o creá una contraseña con “Olvidé mi contraseña”.",
-        };
-      }
-      return { error: "Email o contraseña incorrectos." };
+      // Mensaje genérico: no revela si el email existe ni cómo entra.
+      return {
+        error:
+          "Email o contraseña incorrectos. Si te registraste con Google, usá “Continuar con Google”. Después de varios intentos se bloquea por 15 minutos.",
+      };
     }
     throw err;
   }
@@ -61,13 +60,21 @@ export async function registrarse(_prev: FormState, fd: FormData): Promise<FormS
   if (phone && !/^[+\d\s()-]{6,25}$/.test(phone)) return { error: "El teléfono no es válido." };
   const pe = passwordError(password);
   if (pe) return { error: pe };
+  if (!hit(`register-ip:${await clientIp()}`, 10, HOUR)) {
+    return { error: "Demasiados registros desde tu conexión. Probá más tarde." };
+  }
 
   const existente = await prisma.user.findUnique({
     where: { email },
     select: { passwordHash: true },
   });
   if (existente?.passwordHash) {
-    return { error: "Ya existe una cuenta con ese email. Ingresá o recuperá tu contraseña." };
+    // No revelar que la cuenta existe: misma pantalla que un registro nuevo,
+    // y al dueño del email le llega un aviso (no un código).
+    if (hit(`register-notice:${email}`, 1, HOUR)) {
+      after(() => sendSecurityNotice(email, "register-attempt"));
+    }
+    redirect(`/verificar?email=${encodeURIComponent(email)}&dest=${encodeURIComponent(dest)}`);
   }
 
   // Los datos quedan pendientes en el código: la cuenta se crea/actualiza
@@ -87,6 +94,9 @@ export async function verificarEmail(_prev: FormState, fd: FormData): Promise<Fo
   const code = String(fd.get("code") ?? "").replace(/\D/g, "");
   const dest = safeDest(fd.get("dest"));
   if (code.length !== 6) return { error: "El código tiene 6 dígitos." };
+  if (!hit(`verify-ip:${await clientIp()}`, 30, 15 * MIN)) {
+    return { error: "Demasiados intentos. Esperá unos minutos." };
+  }
 
   const res = await consumeCode(email, "VERIFY", code);
   if (!res.ok) return { error: res.error };
@@ -94,12 +104,22 @@ export async function verificarEmail(_prev: FormState, fd: FormData): Promise<Fo
   const p = (res.payload ?? {}) as { name?: string; phone?: string | null; passwordHash?: string };
   if (!p.passwordHash) return { error: "Registro inválido. Empezá de nuevo." };
 
+  const previo = await prisma.user.findUnique({
+    where: { email },
+    select: { passwordHash: true, blockedAt: true },
+  });
+  if (previo?.blockedAt) return { error: "No se pudo crear la cuenta." };
+  if (previo?.passwordHash) return { error: "Ya podés ingresar con tu email y contraseña." };
+  if (previo) after(() => sendSecurityNotice(email, "password-set"));
+
   await prisma.user.upsert({
     where: { email },
-    // Si ya existía (p. ej. entró con Google), se le agrega la contraseña.
+    // Si ya existía (p. ej. entró con Google), se le agrega la contraseña
+    // (se avisa por mail) y se cierran sus otras sesiones.
     update: {
       passwordHash: p.passwordHash,
       emailVerified: new Date(),
+      sessionVersion: { increment: 1 },
       ...(p.phone ? { phone: p.phone } : {}),
     },
     create: {
@@ -152,14 +172,24 @@ export async function cambiarPassword(_prev: FormState, fd: FormData): Promise<F
   if (code.length !== 6) return { error: "El código tiene 6 dígitos." };
   const pe = passwordError(password);
   if (pe) return { error: pe };
+  if (!hit(`reset-ip:${await clientIp()}`, 30, 15 * MIN)) {
+    return { error: "Demasiados intentos. Esperá unos minutos." };
+  }
 
   const res = await consumeCode(email, "RESET", code);
   if (!res.ok) return { error: res.error };
 
-  await prisma.user.update({
-    where: { email },
-    data: { passwordHash: await hashPassword(password), emailVerified: new Date() },
+  const { count } = await prisma.user.updateMany({
+    where: { email, blockedAt: null },
+    // sessionVersion++ → se cierran todas las sesiones abiertas (JWT).
+    data: {
+      passwordHash: await hashPassword(password),
+      emailVerified: new Date(),
+      sessionVersion: { increment: 1 },
+    },
   });
+  if (count === 0) return { error: "No se pudo cambiar la contraseña." };
+  after(() => sendSecurityNotice(email, "password-changed"));
   await entrarConToken(email, dest);
   return {};
 }

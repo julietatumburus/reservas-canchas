@@ -6,6 +6,7 @@ import { auth, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { RESERVED_SUBDOMAINS } from "@/lib/tenant";
 import { ROOT_DOMAIN } from "@/lib/env";
+import { findValidInvite, consumeInvite } from "@/lib/invites";
 
 const ALLOWED_SPORTS = ["PADEL", "TENIS", "FUTBOL", "OTRO"] as const;
 type Sport = (typeof ALLOWED_SPORTS)[number];
@@ -14,6 +15,7 @@ const ERRORS: Record<string, string> = {
   nombre: "Ingresá un nombre válido para el club.",
   slug: "El subdominio solo puede tener letras, números y guiones (3 a 32).",
   "slug-taken": "Ese subdominio ya está en uso. Probá otro.",
+  invite: "La invitación ya se usó o venció. Pedí una nueva.",
 };
 
 // Link privado que el superadmin le pasa a cada club: no indexar.
@@ -22,10 +24,36 @@ export const metadata = { robots: { index: false, follow: false } };
 export default async function RegistrarClubPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; invite?: string }>;
 }) {
-  const { error } = await searchParams;
+  const { error, invite = "" } = await searchParams;
   const session = await auth();
+  const qs = (extra: string) =>
+    `/registrar-club?${extra}${invite ? `&invite=${encodeURIComponent(invite)}` : ""}`;
+
+  // Solo con invitación (link privado que genera el superadmin en /admin).
+  const isSuper = session?.user?.role === "SUPERADMIN";
+  if (!isSuper && !(await findValidInvite(invite))) {
+    return (
+      <Shell>
+        <h1 className="text-2xl font-bold tracking-tight text-white">
+          Sumá tu <span className="text-gradient">club</span> a MiCancha
+        </h1>
+        <p className="mt-2 text-sm text-slate-400">
+          {invite
+            ? "Esta invitación ya se usó o venció. Pedinos una nueva."
+            : "El alta de clubes es con invitación. Dejanos tus datos y te contactamos."}
+        </p>
+        <Link
+          href="/contacto"
+          className="mt-7 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-3 text-sm font-semibold text-[#06121f]"
+        >
+          Solicitar información
+          <ArrowRightIcon width={18} height={18} />
+        </Link>
+      </Shell>
+    );
+  }
 
   if (!session?.user) {
     return (
@@ -37,7 +65,7 @@ export default async function RegistrarClubPage({
           Primero ingresá con tu cuenta para crear el club.
         </p>
         <Link
-          href="/ingresar?callbackUrl=/registrar-club"
+          href={`/ingresar?callbackUrl=${encodeURIComponent(qs("desde=login"))}`}
           className="mt-7 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-3 text-sm font-semibold text-[#06121f]"
         >
           Ingresar para continuar
@@ -50,6 +78,11 @@ export default async function RegistrarClubPage({
   async function crearClub(formData: FormData) {
     "use server";
     const user = await requireUser();
+    const inviteToken = String(formData.get("invite") ?? "");
+    const back = (e: string) =>
+      `/registrar-club?error=${e}${inviteToken ? `&invite=${encodeURIComponent(inviteToken)}` : ""}`;
+    const esSuper = user.role === "SUPERADMIN";
+    if (!esSuper && !(await findValidInvite(inviteToken))) redirect(back("invite"));
 
     const nombre = String(formData.get("nombre") ?? "").trim();
     const slug = String(formData.get("slug") ?? "")
@@ -62,16 +95,20 @@ export default async function RegistrarClubPage({
       .map(String)
       .filter((s): s is Sport => (ALLOWED_SPORTS as readonly string[]).includes(s));
 
-    if (nombre.length < 2) redirect("/registrar-club?error=nombre");
+    if (nombre.length < 2) redirect(back("nombre"));
     if (
       !/^[a-z0-9](?:[a-z0-9-]{1,30})[a-z0-9]$/.test(slug) ||
       RESERVED_SUBDOMAINS.has(slug)
     ) {
-      redirect("/registrar-club?error=slug");
+      redirect(back("slug"));
     }
 
     const existing = await prisma.club.findUnique({ where: { slug } });
-    if (existing) redirect("/registrar-club?error=slug-taken");
+    if (existing) redirect(back("slug-taken"));
+    // Consumir la invitación justo antes de crear (un solo uso).
+    if (!esSuper && !(await consumeInvite(inviteToken, user.email ?? user.id))) {
+      redirect(back("invite"));
+    }
 
     await prisma.club.create({
       data: {
@@ -105,6 +142,7 @@ export default async function RegistrarClubPage({
       )}
 
       <form action={crearClub} className="mt-7 space-y-5">
+        <input type="hidden" name="invite" value={invite} />
         <Field label="Nombre del club">
           <input
             name="nombre"

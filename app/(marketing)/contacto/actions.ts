@@ -1,16 +1,15 @@
 "use server";
 
-import { headers } from "next/headers";
 import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { sendPushToUsers } from "@/lib/push";
 import { isValidEmail, normEmail } from "@/lib/otp";
+import { emailLayout, details, esc, appUrl } from "@/lib/email-template";
+import { hit, clientIp, HOUR } from "@/lib/rate-limit";
 
 export type ContactState = { error?: string; ok?: boolean };
 
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Consulta de un club interesado: se guarda, se avisa por mail y push a los superadmins. */
 export async function solicitarInformacion(_prev: ContactState, fd: FormData): Promise<ContactState> {
@@ -31,7 +30,10 @@ export async function solicitarInformacion(_prev: ContactState, fd: FormData): P
   if (!isValidEmail(email)) return { error: "El email no es válido." };
   if (!phone) return { error: "Dejanos un teléfono o WhatsApp para contactarte." };
 
-  // Límite simple: máx. 3 consultas por email por hora.
+  // Límites: por IP (rotar emails no sirve) y por email.
+  if (!hit(`contact-ip:${await clientIp()}`, 5, HOUR)) {
+    return { error: "Recibimos varias consultas desde tu conexión. Probá de nuevo más tarde o escribinos por WhatsApp." };
+  }
   const recientes = await prisma.contactRequest.count({
     where: { email, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
   });
@@ -41,7 +43,6 @@ export async function solicitarInformacion(_prev: ContactState, fd: FormData): P
     data: { name, club, city: city || null, phone, email, courts, message: message || null },
   });
 
-  const host = (await headers()).get("host") ?? "";
   after(async () => {
     const superEmails = (process.env.SUPERADMIN_EMAILS ?? "")
       .split(",")
@@ -49,26 +50,32 @@ export async function solicitarInformacion(_prev: ContactState, fd: FormData): P
       .filter(Boolean);
     const supers = await prisma.user.findMany({ where: { role: "SUPERADMIN" }, select: { id: true, email: true } });
     const destinatarios = [...new Set([...superEmails, ...supers.map((u) => u.email)])];
-    const base = process.env.AUTH_URL ?? (host ? `https://${host}` : "");
+    const base = appUrl(); // nunca el Host del request (se puede falsificar)
 
     if (destinatarios.length > 0) {
-      const fila = (l: string, v: string | null | number) =>
-        v ? `<tr><td style="padding:5px 0;color:#64748b;width:110px">${l}</td><td style="padding:5px 0;font-weight:bold">${esc(String(v))}</td></tr>` : "";
       await sendEmail({
         to: destinatarios,
         replyTo: email,
         subject: `Nueva consulta: ${club}${city ? ` (${city})` : ""}`,
-        html: `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;background:#f4f6f8;margin:0">
-          <div style="max-width:520px;margin:24px auto;background:#fff;border-radius:12px;padding:28px;color:#0f172a">
-            <h1 style="margin:0 0 16px;font-size:20px">Nueva solicitud de información</h1>
-            <table style="width:100%;border-collapse:collapse;font-size:14px">
-              ${fila("Nombre", name)}${fila("Club", club)}${fila("Ciudad", city)}
-              ${fila("Teléfono", phone)}${fila("Email", email)}${fila("Canchas", courts)}
-            </table>
-            ${message ? `<p style="margin:16px 0 0;font-size:14px;white-space:pre-wrap">${esc(message)}</p>` : ""}
-            <p style="margin:20px 0 0;font-size:13px;color:#64748b">Respondé este mail para contestarle directo.
-            ${base ? `<br><a href="${base}/admin/consultas">Ver todas las consultas</a>` : ""}</p>
-          </div></body></html>`,
+        html: emailLayout({
+          preheader: `${name} · ${club}${city ? ` · ${city}` : ""} · ${phone}`,
+          eyebrow: "Nuevo lead",
+          title: "Un club quiere sumarse a MiCancha",
+          body:
+            details([
+              ["Nombre", esc(name)],
+              ["Club", esc(club)],
+              ["Ciudad", city && esc(city)],
+              ["Teléfono", esc(phone)],
+              ["Email", esc(email)],
+              ["Canchas", courts ? String(courts) : null],
+            ]) +
+            (message
+              ? `<div style="margin:16px 0 0;padding:14px 16px;border-left:4px solid #c2e636;background:#f8fafc;border-radius:8px;white-space:pre-wrap;font-size:14px">${esc(message)}</div>`
+              : ""),
+          cta: base ? { label: "Ver todas las consultas", url: `${base}/admin/consultas` } : undefined,
+          footnote: "Respondé este mail para contestarle directo.",
+        }),
       });
     }
     await sendPushToUsers(

@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
+import { emailLayout, codeBox, p, esc } from "@/lib/email-template";
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { hit, HOUR } from "@/lib/rate-limit";
 
 // Códigos OTP de 6 dígitos por mail (verificar registro / recuperar contraseña)
 // y tokens de login de un solo uso. En la DB solo se guarda el hash.
@@ -30,6 +32,10 @@ export async function sendCode(
   payload?: Prisma.InputJsonValue,
 ): Promise<{ error?: string }> {
   const email = normEmail(emailRaw);
+  // Tope de códigos por email (además del minuto entre pedidos).
+  if (!hit(`otp-send:${email}`, 6, HOUR)) {
+    return { error: "Pediste demasiados códigos. Probá de nuevo en una hora." };
+  }
   const last = await prisma.emailCode.findFirst({
     where: { email, purpose },
     orderBy: { createdAt: "desc" },
@@ -52,23 +58,28 @@ export async function sendCode(
     }),
   ]);
 
-  const asunto =
-    purpose === "VERIFY"
-      ? `Tu código para crear la cuenta: ${code}`
-      : `Tu código para cambiar la contraseña: ${code}`;
-  const texto =
-    purpose === "VERIFY"
-      ? "Usá este código para confirmar tu email y crear tu cuenta."
-      : "Usá este código para elegir una contraseña nueva. Si no lo pediste, ignorá este mail.";
+  const verify = purpose === "VERIFY";
   const enviado = await sendEmail({
     to: email,
-    subject: asunto,
-    html: `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;background:#f4f6f8;margin:0">
-      <div style="max-width:480px;margin:24px auto;background:#fff;border-radius:12px;padding:28px;color:#0f172a">
-        <p style="margin:0 0 12px;font-size:15px">${texto}</p>
-        <p style="font-size:34px;letter-spacing:8px;font-weight:bold;margin:18px 0">${code}</p>
-        <p style="margin:0;font-size:13px;color:#64748b">Vence en 15 minutos.</p>
-      </div></body></html>`,
+    subject: verify ? `${code} es tu código de MiCancha` : `${code} es tu código para cambiar la contraseña`,
+    html: emailLayout({
+      preheader: `Tu código es ${code}. Vence en 15 minutos.`,
+      eyebrow: verify ? "Confirmá tu email" : "Recuperar contraseña",
+      title: verify ? "¡Ya casi estás adentro!" : "Elegí una contraseña nueva",
+      body:
+        p(
+          verify
+            ? "Copiá este código en la pantalla de registro para confirmar tu email y crear tu cuenta."
+            : "Copiá este código en MiCancha para elegir una contraseña nueva.",
+        ) +
+        codeBox(code) +
+        `<p style="margin:10px 0 0;text-align:center;font-size:13px;color:#64748b">Vence en 15 minutos · no lo compartas con nadie</p>`,
+      footnote: esc(
+        verify
+          ? "Si no te registraste en MiCancha, ignorá este mail: sin el código no se crea ninguna cuenta."
+          : "Si no pediste cambiar la contraseña, ignorá este mail: tu contraseña actual sigue funcionando.",
+      ),
+    }),
   });
   if (!enviado) {
     if (process.env.NODE_ENV !== "production") {
@@ -98,19 +109,21 @@ export async function consumeCode(
   if (!row || row.expires < new Date()) {
     return { ok: false, error: "El código venció. Pedí uno nuevo." };
   }
-  if (row.attempts >= MAX_ATTEMPTS) {
+  // Reservar el intento de forma atómica ANTES de comparar: así no se puede
+  // saltear el máximo mandando muchos intentos en paralelo.
+  const reserved = await prisma.emailCode.updateMany({
+    where: { id: row.id, attempts: { lt: MAX_ATTEMPTS } },
+    data: { attempts: { increment: 1 } },
+  });
+  if (reserved.count === 0) {
     return { ok: false, error: "Demasiados intentos. Pedí un código nuevo." };
   }
   const given = sha(`${email}:${purpose}:${code.trim()}`);
   const ok = crypto.timingSafeEqual(Buffer.from(given), Buffer.from(row.codeHash));
-  if (!ok) {
-    await prisma.emailCode.update({
-      where: { id: row.id },
-      data: { attempts: { increment: 1 } },
-    });
-    return { ok: false, error: "Código incorrecto." };
-  }
-  await prisma.emailCode.delete({ where: { id: row.id } });
+  if (!ok) return { ok: false, error: "Código incorrecto." };
+  // Un solo uso: si dos requests correctos compiten, gana uno.
+  const del = await prisma.emailCode.deleteMany({ where: { id: row.id } });
+  if (del.count === 0) return { ok: false, error: "El código ya se usó." };
   return { ok: true, payload: row.payload };
 }
 

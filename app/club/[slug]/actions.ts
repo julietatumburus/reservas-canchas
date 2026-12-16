@@ -1,5 +1,6 @@
 "use server";
 
+import { hit, HOUR } from "@/lib/rate-limit";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { sendBookingConfirmedEmails } from "@/lib/email";
@@ -29,6 +30,9 @@ export type ReservaResult = {
   deadlineISO?: string; // vencimiento del comprobante (ISO)
 };
 
+// Máximo de turnos futuros por jugador y por club (reservas online).
+const MAX_RESERVAS_ACTIVAS = 4;
+
 export async function crearReservaJugador(
   formData: FormData,
 ): Promise<ReservaResult> {
@@ -43,6 +47,26 @@ export async function crearReservaJugador(
 
   const club = await getClubBySlug(slug);
   if (!club) return { error: "Club no encontrado." };
+  if (club.subscriptionStatus === "CANCELLED") {
+    return { error: "Este club no está tomando reservas online en este momento." };
+  }
+  // Anti abuso: una cuenta no puede acaparar la agenda.
+  if (!hit(`book:${session.user.id}`, 15, HOUR)) {
+    return { error: "Hiciste muchos intentos de reserva. Probá de nuevo más tarde." };
+  }
+  const activas = await prisma.booking.count({
+    where: {
+      userId: session.user.id,
+      clubId: club.id,
+      startTime: { gt: new Date() },
+      status: { in: ["PENDING", "CONFIRMED"] },
+    },
+  });
+  if (activas >= MAX_RESERVAS_ACTIVAS) {
+    return {
+      error: `Ya tenés ${activas} turnos próximos en este club. Para reservar más, escribile al club.`,
+    };
+  }
 
   if (!isValidDateStr(dateStr)) return { error: "Fecha inválida." };
   if (

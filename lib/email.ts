@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/slots";
 import { sendPushToUsers } from "@/lib/push";
+import { emailLayout, details, p, esc, appUrl } from "@/lib/email-template";
 
 // Envío de mails transaccionales con Resend (https://resend.com), por su API
 // HTTP (sin dependencias). Si falta RESEND_API_KEY, no se envía nada y la app
@@ -39,21 +40,6 @@ export async function sendEmail(mail: Mail): Promise<boolean> {
     console.error("[email] error enviando", e);
     return false;
   }
-}
-
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-function layout(title: string, body: string): string {
-  return `<!doctype html><html><body style="margin:0;background:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
-  <div style="max-width:520px;margin:24px auto;background:#fff;border-radius:12px;padding:28px">
-    <h1 style="margin:0 0 16px;font-size:20px">${title}</h1>
-    ${body}
-  </div></body></html>`;
-}
-
-function row(label: string, value: string): string {
-  return `<tr><td style="padding:6px 0;color:#64748b;width:120px">${label}</td><td style="padding:6px 0;font-weight:bold">${value}</td></tr>`;
 }
 
 /**
@@ -99,18 +85,19 @@ export async function sendBookingConfirmedEmails(bookingId: string): Promise<voi
     const horario = `${hora(b.startTime)} a ${hora(b.endTime)}`;
     const senia = b.payment?.status === "APPROVED" ? b.payment.amountCents : 0;
     const resto = Math.max(0, b.priceCents - senia);
-    const base = process.env.AUTH_URL ?? "";
+    const base = appUrl();
     const cliente = b.customerName ?? b.user?.name ?? "Jugador";
 
-    const detalle = `<table style="width:100%;border-collapse:collapse;font-size:14px">
-      ${row("Club", esc(b.club.name))}
-      ${row("Cancha", esc(b.court.name))}
-      ${row("Día", esc(fecha))}
-      ${row("Horario", horario)}
-      ${b.priceCents > 0 ? row("Precio", formatCents(b.priceCents)) : ""}
-      ${senia > 0 ? row("Seña pagada", `${formatCents(senia)} ✓`) : ""}
-      ${senia > 0 && resto > 0 ? row("Resta pagar", `${formatCents(resto)} en el club`) : ""}
-    </table>`;
+    const detalle = details([
+      ["Club", esc(b.club.name)],
+      ["Cancha", esc(b.court.name)],
+      ["Día", esc(fecha.charAt(0).toUpperCase() + fecha.slice(1))],
+      ["Horario", horario],
+      [b.kind === "CLASS" ? "Clase" : "Tipo", b.kind === "CLASS" ? esc(b.instructor ? `con ${b.instructor}` : "Clase") : "Alquiler de cancha"],
+      ["Precio", b.priceCents > 0 && formatCents(b.priceCents)],
+      ["Seña pagada", senia > 0 && `<span style="color:#3f6212">${formatCents(senia)} ✓</span>`],
+      ["Resta pagar", senia > 0 && resto > 0 && `${formatCents(resto)} en el club`],
+    ]);
 
     const jobs: Promise<boolean>[] = [];
 
@@ -123,13 +110,14 @@ export async function sendBookingConfirmedEmails(bookingId: string): Promise<voi
         sendEmail({
           to: b.user.email,
           subject: `Turno confirmado · ${b.club.name} · ${fecha} ${hora(b.startTime)}`,
-          html: layout(
-            "¡Tu turno está confirmado! 🎾",
-            `<p style="margin:0 0 16px;font-size:14px">Hola ${esc(cliente)}, te esperamos.</p>
-             ${detalle}
-             ${contacto ? `<p style="margin:16px 0 0;font-size:13px;color:#64748b">${contacto}</p>` : ""}
-             ${base ? `<p style="margin:20px 0 0"><a href="${base}/mis-turnos" style="background:#0ea5e9;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-size:14px">Ver mis turnos</a></p>` : ""}`,
-          ),
+          html: emailLayout({
+            preheader: `${b.club.name} · ${fecha} de ${horario} · ${b.court.name}`,
+            eyebrow: "Reserva confirmada",
+            title: "¡Tu turno está confirmado! 🎾",
+            body: p(`Hola ${esc(cliente)}, ya tenés tu lugar. Te esperamos en la cancha.`) + detalle,
+            cta: base ? { label: "Ver mis turnos", url: `${base}/mis-turnos` } : undefined,
+            footnote: `${contacto ? `${contacto}<br>` : ""}¿No podés ir? Cancelá desde “Mis turnos” para liberar la cancha.`,
+          }),
         }),
       );
     }
@@ -141,12 +129,15 @@ export async function sendBookingConfirmedEmails(bookingId: string): Promise<voi
           to: admins,
           subject: `Nueva reserva · ${b.court.name} · ${fecha} ${hora(b.startTime)}${senia > 0 ? " · seña pagada" : ""}`,
           replyTo: b.user?.email ?? undefined,
-          html: layout(
-            "Nueva reserva confirmada",
-            `<p style="margin:0 0 16px;font-size:14px"><strong>${esc(cliente)}</strong>${b.user?.email ? ` (${esc(b.user.email)})` : ""} reservó:</p>
-             ${detalle}
-             ${base ? `<p style="margin:20px 0 0"><a href="${base}/club/${b.club.slug}/panel/reservas" style="color:#0ea5e9;font-size:14px">Abrir la agenda</a></p>` : ""}`,
-          ),
+          html: emailLayout({
+            preheader: `${cliente} · ${fecha} ${horario}${senia > 0 ? ` · seña ${formatCents(senia)}` : ""}`,
+            eyebrow: b.club.name,
+            title: "Nueva reserva confirmada",
+            body:
+              p(`<strong>${esc(cliente)}</strong>${b.user?.email ? ` (${esc(b.user.email)})` : ""} reservó:`) + detalle,
+            cta: base ? { label: "Abrir la agenda", url: `${base}/club/${b.club.slug}/panel/reservas` } : undefined,
+            footnote: "Respondé este mail para escribirle directo al jugador.",
+          }),
         }),
       );
     }
@@ -163,5 +154,53 @@ export async function sendBookingConfirmedEmails(bookingId: string): Promise<voi
     await Promise.all([...jobs, push]);
   } catch (e) {
     console.error("[email] confirmación de reserva", bookingId, e);
+  }
+}
+
+/** Aviso de seguridad a un usuario (contraseña creada/cambiada, etc.). Nunca tira. */
+export async function sendSecurityNotice(
+  to: string,
+  kind: "password-set" | "password-changed" | "register-attempt",
+): Promise<void> {
+  const base = appUrl();
+  const t = {
+    "password-set": {
+      subject: "Agregaste una contraseña a tu cuenta de MiCancha",
+      title: "Tu cuenta ahora tiene contraseña",
+      body: "Confirmaste tu email y le agregaste una contraseña a tu cuenta. Desde ahora podés entrar con Google o con email y contraseña.",
+    },
+    "password-changed": {
+      subject: "Tu contraseña de MiCancha cambió",
+      title: "Cambiaste tu contraseña",
+      body: "La contraseña de tu cuenta se cambió recién. Por seguridad cerramos las sesiones abiertas en otros dispositivos.",
+    },
+    "register-attempt": {
+      subject: "Intentaron crear una cuenta con tu email",
+      title: "Ya tenés una cuenta",
+      body: "Alguien (¿vos?) intentó registrarse en MiCancha con este email, pero ya tenés una cuenta. Podés entrar normalmente o recuperar tu contraseña.",
+    },
+  }[kind];
+  try {
+    await sendEmail({
+      to,
+      subject: t.subject,
+      html: emailLayout({
+        preheader: t.title,
+        eyebrow: "Seguridad de tu cuenta",
+        title: t.title,
+        body: p(esc(t.body)),
+        cta: base
+          ? kind === "register-attempt"
+            ? { label: "Ingresar", url: `${base}/ingresar` }
+            : { label: "Ir a MiCancha", url: `${base}/mis-turnos` }
+          : undefined,
+        footnote:
+          kind === "register-attempt"
+            ? "Si no fuiste vos, no tenés que hacer nada: tu cuenta sigue igual."
+            : `¿No fuiste vos? Cambiá la contraseña ya mismo desde ${base ? `<a href="${base}/recuperar" style="color:#1f7ad4">${esc(base.replace(/^https?:\/\//, ""))}/recuperar</a>` : "“Olvidé mi contraseña”"} y escribinos.`,
+      }),
+    });
+  } catch (e) {
+    console.error("[email] aviso de seguridad", kind, e);
   }
 }

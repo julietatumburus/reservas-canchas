@@ -24,7 +24,4 @@ export function AuthShell({
   );
 }
 
-/** Solo destinos internos (evita open redirect). */
-export function safeDest(raw: string | undefined): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/post-login";
-}
+export { safeDest } from "@/lib/safe-dest";

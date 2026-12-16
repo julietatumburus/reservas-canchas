@@ -5,6 +5,9 @@ import { getSubdomain } from "@/lib/tenant";
 // y la API. NO se reescriben al espacio /club/<slug>.
 const GLOBAL_PREFIXES = [
   "/ingresar",
+  "/registrarse",
+  "/verificar",
+  "/recuperar",
   "/registrar-club",
   "/post-login",
   "/admin",

@@ -152,6 +152,10 @@ model User {
   image         String?
   role          UserRole  @default(USER)
   emailVerified DateTime?
+  phone         String?
+  // Hash scrypt de la contraseña (login con email + contraseña). null = solo
+  // entra con Google. Se setea recién después de validar el email con código.
+  passwordHash  String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -435,4 +439,26 @@ model PushSubscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+enum EmailCodePurpose {
+  VERIFY // registro: validar el email
+  RESET // recuperar contraseña
+  LOGIN // token de un solo uso para iniciar sesión tras verificar
+}
+
+// Códigos de un solo uso enviados por mail (OTP). Se guarda solo el hash.
+// payload: datos pendientes del registro (nombre, teléfono, hash de la
+// contraseña) que se aplican al User recién cuando se valida el código.
+model EmailCode {
+  id        String           @id @default(cuid())
+  email     String
+  purpose   EmailCodePurpose
+  codeHash  String
+  payload   Json?
+  attempts  Int              @default(0)
+  expires   DateTime
+  createdAt DateTime         @default(now())
+
+  @@index([email, purpose])
 }

@@ -4,6 +4,8 @@ import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { verifyPassword } from "@/lib/password";
+import { consumeCode, normEmail } from "@/lib/otp";
 
 const superadminEmails = (process.env.SUPERADMIN_EMAILS ?? "")
   .split(",")
@@ -36,6 +38,38 @@ if (process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET) {
     }),
   );
 }
+
+// Email + contraseña (cuentas creadas con registro + código por mail). También
+// acepta un loginToken de un solo uso, para entrar directo después de validar
+// el email o de cambiar la contraseña, sin pedirla de nuevo.
+providers.push(
+  Credentials({
+    id: "password",
+    name: "Email y contraseña",
+    credentials: {
+      email: { label: "Email", type: "email" },
+      password: { label: "Contraseña", type: "password" },
+      loginToken: { type: "text" },
+    },
+    async authorize(creds) {
+      const email = normEmail(String(creds?.email ?? ""));
+      if (!email) return null;
+      const user = await prisma.user.findUnique({ where: { email } });
+      if (!user) return null;
+
+      const loginToken = String(creds?.loginToken ?? "");
+      if (loginToken) {
+        const res = await consumeCode(email, "LOGIN", loginToken);
+        if (!res.ok) return null;
+      } else {
+        const password = String(creds?.password ?? "");
+        if (!user.passwordHash || !password) return null;
+        if (!(await verifyPassword(password, user.passwordHash))) return null;
+      }
+      return { id: user.id, email: user.email, name: user.name, role: user.role };
+    },
+  }),
+);
 
 if (devLoginEnabled) {
   providers.push(

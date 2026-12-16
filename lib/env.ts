@@ -40,6 +40,9 @@ const envSchema = z.object({
   // Modo prueba: token de una cuenta vendedora de prueba (ver .env.example).
   MP_TEST_ACCESS_TOKEN: z.string().optional(),
   MP_TEST_MODE: z.string().optional(),
+  // Mails (Resend). Sin RESEND_API_KEY no se envían.
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
   // Clave para encriptar tokens en la DB (si falta, se usa AUTH_SECRET).
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
 });

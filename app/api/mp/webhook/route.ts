@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { fetchMpPayment, mapMpStatus } from "@/lib/payments";
 import { getClubMpToken } from "@/lib/mercadopago";
+import { sendBookingConfirmedEmails } from "@/lib/email";
 
 // Webhook público de MercadoPago. Recibe notificaciones de cambios de pago,
 // consulta el detalle del pago contra la API de MP (con el token del club dueño
@@ -76,10 +77,18 @@ async function handle(ourPaymentId: string | null, mpPaymentId: string | null) {
   });
 
   if (status === "APPROVED") {
+    const pendiente = await prisma.booking.findFirst({
+      where: { paymentId: ours.id, status: "PENDING" },
+      select: { id: true },
+    });
     const res = await prisma.booking.updateMany({
       where: { paymentId: ours.id, status: "PENDING" },
       data: { status: "CONFIRMED", proofDeadline: null },
     });
+    // Solo en la transición PENDING -> CONFIRMED (MP avisa varias veces).
+    if (res.count > 0 && pendiente) {
+      after(() => sendBookingConfirmedEmails(pendiente.id));
+    }
     if (res.count === 0) {
       const existe = await prisma.booking.count({ where: { paymentId: ours.id } });
       if (existe === 0) {

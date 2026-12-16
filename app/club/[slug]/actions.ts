@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sendBookingConfirmedEmails } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getClubBySlug } from "@/lib/club";
@@ -86,7 +88,7 @@ export async function crearReservaJugador(
   // Sin seña: confirmar directo.
   if (depositCents <= 0) {
     try {
-      await prisma.booking.create({
+      const creada = await prisma.booking.create({
         data: {
           clubId: club.id,
           courtId,
@@ -98,6 +100,7 @@ export async function crearReservaJugador(
           customerName: session.user.name ?? null,
         },
       });
+      after(() => sendBookingConfirmedEmails(creada.id));
     } catch {
       return { error: "Ese turno se acaba de ocupar." };
     }

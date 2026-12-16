@@ -14,6 +14,8 @@ import {
 } from "@/lib/availability";
 import { validarSlot, purgeExpiredPending } from "@/lib/booking";
 import { disconnectClubMp } from "@/lib/mercadopago";
+import { sendBookingConfirmedEmails } from "@/lib/email";
+import { after } from "next/server";
 
 const SPORTS = ["PADEL", "TENIS", "FUTBOL", "OTRO"] as const;
 type Sport = (typeof SPORTS)[number];
@@ -503,6 +505,7 @@ export async function confirmarPagoReserva(formData: FormData) {
       });
     }
   });
+  after(() => sendBookingConfirmedEmails(booking.id));
   revalidatePath(`/club/${slug}/panel/reservas`);
 }
 

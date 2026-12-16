@@ -3,6 +3,7 @@ import { Navbar } from "@/components/landing/navbar";
 import { Footer } from "@/components/landing/footer";
 import { ContactForm } from "@/components/landing/contact-form";
 import { CheckIcon } from "@/components/icons";
+import { contactInfo } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Solicitar información — MiCancha",
@@ -42,7 +43,7 @@ export default function ContactoPage() {
           </ul>
         </div>
         <div className="rounded-3xl border border-white/8 bg-surface/60 p-6 sm:p-8">
-          <ContactForm />
+          <ContactForm contact={contactInfo()} />
         </div>
       </main>
       <Footer />

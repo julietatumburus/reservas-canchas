@@ -9,7 +9,7 @@ const links = [
   { href: "#deportes", label: "Deportes" },
   { href: "#como-funciona", label: "Cómo funciona" },
   { href: "#clubes", label: "Para clubes" },
-  { href: "#precios", label: "Precios" },
+  { href: "#contacto", label: "Contacto" },
 ];
 
 export function Navbar() {

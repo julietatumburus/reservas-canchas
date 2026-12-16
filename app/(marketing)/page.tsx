@@ -3,6 +3,8 @@ import { Navbar } from "@/components/landing/navbar";
 import { Footer } from "@/components/landing/footer";
 import { CourtBackground } from "@/components/landing/court-bg";
 import { Ball } from "@/components/ball";
+import { ContactForm, WhatsappIcon } from "@/components/landing/contact-form";
+import { contactInfo, waLink, mailLink } from "@/lib/contact";
 import {
   ArrowRightIcon,
   BallIcon,
@@ -27,7 +29,7 @@ export default function LandingPage() {
         <HowItWorks />
         <Features />
         <ForClubs />
-        <Pricing />
+        <Contacto />
         <FinalCta />
       </main>
       <Footer />
@@ -394,92 +396,63 @@ function ForClubs() {
 /* Precios                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function Pricing() {
-  const plans = [
-    {
-      name: "Free",
-      price: "$0",
-      period: "/mes",
-      desc: "Para empezar y probar.",
-      features: ["1 cancha", "Reservas online", "Cobros con MercadoPago"],
-      cta: "Consultar",
-      featured: false,
-    },
-    {
-      name: "Pro",
-      price: "$ a definir",
-      period: "/mes",
-      desc: "Para clubes en crecimiento.",
-      features: [
-        "Canchas ilimitadas",
-        "Reportes y ocupación",
-        "Subdominio con tu marca",
-        "Soporte prioritario",
-      ],
-      cta: "Consultar",
-      featured: true,
-    },
-    {
-      name: "Multi-sede",
-      price: "A medida",
-      period: "",
-      desc: "Para cadenas y franquicias.",
-      features: ["Varias sedes", "Roles y permisos", "Integraciones a medida"],
-      cta: "Hablar con ventas",
-      featured: false,
-    },
-  ];
-
+function Contacto() {
+  const contact = contactInfo();
+  const saludo = "Hola! Quiero info de MiCancha para mi club.";
   return (
     <Section
-      id="precios"
-      eyebrow="Precios"
-      title="Planes simples, sin sorpresas"
-      subtitle="Sin comisiones para el jugador. Pagás solo por gestionar tu club."
+      id="contacto"
+      eyebrow="Contacto"
+      title="Contanos de tu club"
+      subtitle="Te armamos una propuesta a medida según tus canchas. Dejanos tus datos o escribinos directo."
     >
-      <div className="grid gap-5 lg:grid-cols-3">
-        {plans.map((p) => (
-          <div
-            key={p.name}
-            className={[
-              "relative flex flex-col rounded-2xl border p-7",
-              p.featured
-                ? "border-brand-400/50 bg-surface ring-1 ring-brand-400/30"
-                : "border-white/8 bg-surface/40",
-            ].join(" ")}
-          >
-            {p.featured && (
-              <span className="absolute -top-3 left-7 rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-3 py-1 text-xs font-semibold text-[#06121f]">
-                Más elegido
-              </span>
-            )}
-            <h3 className="text-lg font-semibold text-white">{p.name}</h3>
-            <p className="mt-1 text-sm text-slate-400">{p.desc}</p>
-            <div className="mt-5 flex items-end gap-1">
-              <span className="text-3xl font-bold text-white">{p.price}</span>
-              <span className="pb-1 text-sm text-slate-400">{p.period}</span>
-            </div>
-            <ul className="mt-6 flex-1 space-y-3">
-              {p.features.map((f) => (
-                <li key={f} className="flex items-center gap-2.5 text-sm text-slate-300">
-                  <CheckIcon width={16} height={16} className="text-brand-300" />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/contacto"
-              className={[
-                "mt-7 rounded-full px-5 py-2.5 text-center text-sm font-semibold transition-transform hover:scale-[1.02]",
-                p.featured
-                  ? "bg-gradient-to-r from-brand-400 to-accent-400 text-[#06121f]"
-                  : "border border-white/15 bg-white/5 text-white hover:bg-white/10",
-              ].join(" ")}
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
+        <div className="flex flex-col gap-4">
+          <ul className="space-y-3 rounded-2xl border border-white/8 bg-surface/40 p-6">
+            {[
+              "Te ayudamos a cargar canchas, horarios y tarifas",
+              "Señas por MercadoPago directo a tu cuenta",
+              "Sin comisiones para el jugador",
+              "Respuesta en el día",
+            ].map((t) => (
+              <li key={t} className="flex items-center gap-2.5 text-sm text-slate-300">
+                <CheckIcon width={16} height={16} className="text-brand-300" />
+                {t}
+              </li>
+            ))}
+          </ul>
+          {contact.whatsapp && (
+            <a
+              href={waLink(contact.whatsapp, saludo)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-2xl border border-[#25D366]/30 bg-[#25D366]/10 p-5 transition-colors hover:bg-[#25D366]/15"
             >
-              {p.cta}
-            </Link>
-          </div>
-        ))}
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#25D366] text-[#06121f]">
+                <WhatsappIcon size={22} />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-white">Escribinos por WhatsApp</span>
+                <span className="block text-xs text-slate-400">Te respondemos al toque</span>
+              </span>
+            </a>
+          )}
+          {contact.email && (
+            <a
+              href={mailLink(contact.email, "Quiero sumar mi club a MiCancha", saludo)}
+              className="flex items-center gap-3 rounded-2xl border border-white/10 bg-surface/40 p-5 transition-colors hover:bg-white/5"
+            >
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-500/20 text-xl">✉️</span>
+              <span>
+                <span className="block text-sm font-semibold text-white">Mandanos un mail</span>
+                <span className="block text-xs text-slate-400">{contact.email}</span>
+              </span>
+            </a>
+          )}
+        </div>
+        <div className="rounded-3xl border border-white/8 bg-surface/60 p-6 sm:p-8">
+          <ContactForm contact={contact} />
+        </div>
       </div>
     </Section>
   );
@@ -503,13 +476,13 @@ function FinalCta() {
           horarios, tarifas y cobro de señas online.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link
-            href="/contacto"
+          <a
+            href="#contacto"
             className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-7 py-3 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/25 transition-transform hover:scale-[1.03]"
           >
             Solicitar información
             <ArrowRightIcon width={18} height={18} />
-          </Link>
+          </a>
           <a
             href="#como-funciona"
             className="inline-flex items-center justify-center gap-2 rounded-full border border-white/15 px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/5"

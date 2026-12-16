@@ -45,6 +45,8 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().optional(),
   // Web Push (VAPID): npx web-push generate-vapid-keys
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().optional(),
+  CONTACT_WHATSAPP: z.string().optional(),
+  CONTACT_EMAIL: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
   // Clave para encriptar tokens en la DB (si falta, se usa AUTH_SECRET).

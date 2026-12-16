@@ -8,7 +8,12 @@ import { isValidEmail, normEmail } from "@/lib/otp";
 import { emailLayout, details, esc, appUrl } from "@/lib/email-template";
 import { hit, clientIp, HOUR } from "@/lib/rate-limit";
 
-export type ContactState = { error?: string; ok?: boolean };
+export type ContactState = {
+  error?: string;
+  ok?: boolean;
+  /** Texto armado con lo que completó, para seguir por WhatsApp/mail. */
+  resumen?: string;
+};
 
 
 /** Consulta de un club interesado: se guarda, se avisa por mail y push a los superadmins. */
@@ -37,7 +42,17 @@ export async function solicitarInformacion(_prev: ContactState, fd: FormData): P
   const recientes = await prisma.contactRequest.count({
     where: { email, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
   });
-  if (recientes >= 3) return { ok: true };
+  const armarResumen = () =>
+    [
+      `Hola! Soy ${name}, del club ${club}${city ? ` (${city})` : ""}.`,
+      courts ? `Tenemos ${courts} cancha(s).` : "",
+      message ? `\n${message}` : "",
+      `\nMi contacto: ${phone} · ${email}`,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+  if (recientes >= 3) return { ok: true, resumen: armarResumen() };
 
   const req = await prisma.contactRequest.create({
     data: { name, club, city: city || null, phone, email, courts, message: message || null },
@@ -84,5 +99,5 @@ export async function solicitarInformacion(_prev: ContactState, fd: FormData): P
     );
   });
 
-  return { ok: true };
+  return { ok: true, resumen: armarResumen() };
 }

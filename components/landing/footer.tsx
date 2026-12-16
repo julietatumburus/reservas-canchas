@@ -19,7 +19,7 @@ export function Footer() {
             items={[
               { label: "Deportes", href: "#deportes" },
               { label: "Cómo funciona", href: "#como-funciona" },
-              { label: "Precios", href: "#precios" },
+              { label: "Contacto", href: "/#contacto" },
             ]}
           />
           <FooterCol

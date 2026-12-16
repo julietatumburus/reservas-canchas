@@ -45,6 +45,8 @@ function Hero() {
     <section className="relative overflow-hidden">
       <CourtBackground />
       <Ball className="animate-float pointer-events-none absolute left-[54%] top-24 z-10 hidden w-16 drop-shadow-[0_8px_24px_rgba(0,0,0,0.5)] lg:block xl:w-20" />
+      {/* Celular: pelota chica arriba a la derecha, lejos del texto. */}
+      <Ball className="animate-float pointer-events-none absolute right-5 top-5 z-10 w-11 drop-shadow-[0_6px_16px_rgba(0,0,0,0.5)] sm:hidden" />
       <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:py-28">
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-brand-300">

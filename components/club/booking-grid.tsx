@@ -74,13 +74,16 @@ export function BookingGrid({
       porHora.set(slot.startMinutes, entry);
     }
   }
-  const horas = [...porHora.entries()].sort((a, b) => a[0] - b[0]);
+  // Solo horarios con al menos una cancha libre (los completos se ocultan).
+  const horas = [...porHora.entries()]
+    .filter(([, h]) => h.opciones.length > 0)
+    .sort((a, b) => a[0] - b[0]);
 
   const [hora, setHora] = useState<number | null>(null);
   const [sel, setSel] = useState<{ court: Court; slot: AgendaSlot } | null>(null);
   const elegida = hora !== null ? porHora.get(hora) : undefined;
 
-  if (horas.every(([, h]) => h.opciones.length === 0) && allDurations.length === 0) {
+  if (allDurations.length === 0) {
     return (
       <p className="mt-8 rounded-2xl border border-dashed border-white/10 bg-surface/30 px-5 py-10 text-center text-sm text-slate-400">
         No hay turnos libres este día. Probá con otra fecha.
@@ -127,19 +130,6 @@ export function BookingGrid({
         <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {horas.map(([min, h]) => {
             const libres = h.opciones.length;
-            if (libres === 0) {
-              return (
-                <div
-                  key={min}
-                  className="rounded-2xl border border-white/5 bg-white/[0.015] px-3 py-3.5 text-center"
-                >
-                  <p className="text-2xl font-bold tabular-nums text-slate-600 line-through decoration-1">
-                    {h.start}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600">Completo</p>
-                </div>
-              );
-            }
             const precio = minPrecio(h.opciones);
             return (
               <button
@@ -165,7 +155,7 @@ export function BookingGrid({
         </div>
         {horas.length === 0 && (
           <p className="mt-3 rounded-2xl border border-dashed border-white/10 px-5 py-8 text-center text-sm text-slate-400">
-            No quedan horarios para hoy. Probá con otro día.
+            No quedan horarios libres este día. Probá con otro día u otra duración.
           </p>
         )}
       </div>

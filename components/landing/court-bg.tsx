@@ -11,6 +11,7 @@ export function CourtBackground() {
         viewBox="0 0 1200 640"
         preserveAspectRatio="xMidYMid slice"
       >
+        <style>{"@media (max-width: 639px) { .court-ball { display: none; } }"}</style>
         <defs>
           {/* Piso azul de la cancha */}
           <linearGradient id="court-floor" x1="0" y1="0" x2="0.25" y2="1">
@@ -79,12 +80,15 @@ export function CourtBackground() {
           <line x1="350" y1="320" x2="850" y2="320" />
         </g>
 
-        {/* Pelota apoyada en la cancha */}
-        <ellipse cx="726" cy="436" rx="48" ry="13" fill="rgba(6,14,22,0.35)" />
-        <circle cx="720" cy="398" r="44" fill="url(#court-ball)" />
-        <g stroke="rgba(255,255,255,0.92)" strokeWidth="4.5" fill="none" strokeLinecap="round">
-          <path d="M690 366 C 712 386, 712 410, 690 430" />
-          <path d="M750 366 C 728 386, 728 410, 750 430" />
+        {/* Pelota apoyada en la cancha (solo pantallas anchas: en celular
+            el recorte la deja encima del título). */}
+        <g className="court-ball">
+          <ellipse cx="726" cy="436" rx="48" ry="13" fill="rgba(6,14,22,0.35)" />
+          <circle cx="720" cy="398" r="44" fill="url(#court-ball)" />
+          <g stroke="rgba(255,255,255,0.92)" strokeWidth="4.5" fill="none" strokeLinecap="round">
+            <path d="M690 366 C 712 386, 712 410, 690 430" />
+            <path d="M750 366 C 728 386, 728 410, 750 430" />
+          </g>
         </g>
       </svg>
 

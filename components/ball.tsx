@@ -8,9 +8,12 @@ export function Ball({
   className?: string;
   style?: React.CSSProperties;
 }) {
+  // Si quien la usa define el display (ej. "hidden lg:block"), no le
+  // agregamos inline-block: si no, le ganaría a "hidden" y se vería en celular.
+  const display = /(^|\s)(hidden|block|inline-block|flex)(\s|$)/.test(className) ? "" : "inline-block ";
   return (
     <span
-      className={`inline-block aspect-square rounded-full ${className}`}
+      className={`${display}aspect-square rounded-full ${className}`}
       style={{
         background:
           "radial-gradient(circle at 32% 28%, #f3ffb0, #c2e636 52%, #93b81d 100%)",

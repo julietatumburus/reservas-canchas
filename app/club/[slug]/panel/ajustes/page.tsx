@@ -1,4 +1,5 @@
 import { requireClubAccess } from "@/lib/club";
+import { formatCents } from "@/lib/slots";
 import { actualizarAjustes, desconectarMercadoPago } from "../actions";
 import { mpOAuthConfigured, mpTestToken } from "@/lib/mercadopago";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -134,6 +135,16 @@ export default async function AjustesPage({
           <span className="text-sm font-semibold text-white">
             Seña (cobro por MercadoPago)
           </span>
+          <p className="mt-2 rounded-lg bg-white/5 px-3 py-2 text-xs text-slate-200">
+            Configuración actual:{" "}
+            <strong>
+              {club.depositMode === "FIXED"
+                ? `monto fijo de ${formatCents(club.depositAmountCents)}`
+                : club.depositMode === "PERCENT"
+                  ? `${club.depositPercent}% del precio del turno`
+                  : "sin seña"}
+            </strong>
+          </p>
           <p className="mt-1 text-xs text-slate-400">
             El jugador paga la seña al reservar. El turno queda confirmado cuando
             MercadoPago aprueba el pago.

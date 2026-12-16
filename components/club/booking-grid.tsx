@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { computeDeposit, type ClubDepositCfg } from "@/lib/deposit";
 import { formatCents } from "@/lib/slots";
 import type { AgendaSlot } from "@/lib/availability";
 
@@ -27,9 +28,11 @@ export function BookingGrid({
   courts,
   slotsByCourt,
   crearAction,
+  deposit,
 }: {
   slug: string;
   date: string;
+  deposit: ClubDepositCfg;
   isLoggedIn: boolean;
   clubBaseUrl: string;
   courts: Court[];
@@ -122,6 +125,7 @@ export function BookingGrid({
           court={sel.court}
           slot={sel.slot}
           crearAction={crearAction}
+          deposit={deposit}
           onClose={() => setSel(null)}
         />
       )}
@@ -136,7 +140,9 @@ function ConfirmarModal({
   slot,
   crearAction,
   onClose,
+  deposit,
 }: {
+  deposit: ClubDepositCfg;
   slug: string;
   date: string;
   court: Court;
@@ -152,6 +158,7 @@ function ConfirmarModal({
   const [pending, start] = useTransition();
   const [durIdx, setDurIdx] = useState(0);
   const dur = slot.durations[durIdx];
+  const senia = computeDeposit(dur.priceCents, deposit);
 
   function onSubmit(fd: FormData) {
     setError(null);
@@ -239,6 +246,26 @@ function ConfirmarModal({
               </div>
             )}
 
+            <p
+              className={[
+                "mt-4 rounded-xl border px-3 py-2 text-sm",
+                senia > 0
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
+                  : "border-white/10 bg-white/[0.03] text-slate-300",
+              ].join(" ")}
+            >
+              {senia > 0 ? (
+                <>
+                  Seña a pagar ahora: <strong>{formatCents(senia)}</strong>
+                  <span className="block text-xs text-amber-200/80">
+                    El turno queda confirmado cuando se acredita el pago.
+                  </span>
+                </>
+              ) : (
+                "Sin seña: el turno queda confirmado al instante."
+              )}
+            </p>
+
             {error && <p className="mt-3 text-xs text-red-300">{error}</p>}
 
             <form action={onSubmit} className="mt-4 flex justify-end gap-2">
@@ -259,7 +286,7 @@ function ConfirmarModal({
                 disabled={pending}
                 className="rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2 text-sm font-semibold text-[#06121f] disabled:opacity-60"
               >
-                {pending ? "Reservando…" : "Confirmar"}
+                {pending ? "Reservando…" : senia > 0 ? `Pagar seña ${formatCents(senia)}` : "Confirmar"}
               </button>
             </form>
           </>

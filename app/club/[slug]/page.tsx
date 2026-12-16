@@ -210,6 +210,11 @@ export default async function ClubPage({
             courts={filteredCourts}
             slotsByCourt={publicSlots}
             crearAction={crearReservaJugador}
+            deposit={{
+              depositMode: club.depositMode,
+              depositAmountCents: club.depositAmountCents,
+              depositPercent: club.depositPercent,
+            }}
           />
         )}
       </main>

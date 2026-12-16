@@ -2,6 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireClubAccess } from "@/lib/club";
 import { connectClubMp } from "@/lib/mercadopago";
 
+// Detrás del proxy (Coolify) request.url es la dirección interna del
+// contenedor (0.0.0.0:3000): las redirecciones usan la URL pública.
+function publicBase(request: Request): string {
+  return process.env.AUTH_URL || request.url;
+}
+
 // MercadoPago vuelve acá con ?code=...&state=... después de que el dueño del
 // club autoriza. Canjeamos el code por los tokens y los guardamos encriptados.
 export async function GET(request: NextRequest) {
@@ -11,11 +17,11 @@ export async function GET(request: NextRequest) {
 
   const slug = state.split(".")[1] ?? "";
   if (!slug || !expected || expected !== state) {
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(new URL("/", publicBase(request)));
   }
 
   const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
-  const ajustes = new URL(`/club/${slug}/panel/ajustes`, request.url);
+  const ajustes = new URL(`/club/${slug}/panel/ajustes`, publicBase(request));
 
   if (!code) {
     ajustes.searchParams.set("mp", "cancelado");

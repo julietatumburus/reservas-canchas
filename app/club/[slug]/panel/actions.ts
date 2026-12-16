@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireClubAccess } from "@/lib/club";
 import { timeToMinutes } from "@/lib/slots";
@@ -174,6 +175,7 @@ export async function actualizarAjustes(formData: FormData) {
     },
   });
   revalidatePath(`/club/${slug}/panel/ajustes`);
+  redirect(`/club/${slug}/panel/ajustes?guardado=1`);
 }
 
 export async function desconectarMercadoPago(formData: FormData) {

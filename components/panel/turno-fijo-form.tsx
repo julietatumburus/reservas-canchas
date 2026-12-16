@@ -130,7 +130,7 @@ export function TurnoFijoForm({
           <input
             type="number"
             min={0}
-            step={500}
+            step={1}
             value={pesos}
             onChange={(e) => setPesos(Number(e.target.value))}
             className={inputClass}

@@ -17,12 +17,14 @@ export default async function AjustesPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ mp?: string }>;
+  searchParams: Promise<{ mp?: string; guardado?: string }>;
 }) {
   const { slug } = await params;
   const { club, role, isSuperadmin } = await requireClubAccess(slug);
   const canEdit = isSuperadmin || role === "OWNER" || role === "ADMIN";
-  const mpMsg = MP_MSG[(await searchParams).mp ?? ""];
+  const sp = await searchParams;
+  const mpMsg = MP_MSG[sp.mp ?? ""];
+  const guardado = sp.guardado === "1";
   const mpConnected = !!club.mpAccessToken;
   const mpTestMode = !mpConnected && !!mpTestToken();
 
@@ -32,6 +34,12 @@ export default async function AjustesPage({
       <p className="mt-1 text-sm text-slate-400">
         Configuración de reservas del club.
       </p>
+
+      {guardado && (
+        <p className="mt-4 max-w-md rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+          Cambios guardados.
+        </p>
+      )}
 
       {mpMsg && (
         <p
@@ -152,7 +160,7 @@ export default async function AjustesPage({
                 name="depositPercent"
                 min={0}
                 max={100}
-                step={5}
+                step={1}
                 defaultValue={club.depositPercent}
                 disabled={!canEdit}
                 className={inputClass + " mt-1"}
@@ -168,7 +176,7 @@ export default async function AjustesPage({
                 type="number"
                 name="depositAmount"
                 min={0}
-                step={500}
+                step={1}
                 defaultValue={Math.round((club.depositAmountCents || 0) / 100)}
                 disabled={!canEdit}
                 className={inputClass + " mt-1"}
@@ -214,7 +222,7 @@ export default async function AjustesPage({
               name="proofWindowMinutes"
               min={5}
               max={120}
-              step={5}
+              step={1}
               defaultValue={club.proofWindowMinutes}
               disabled={!canEdit}
               className={inputClass + " mt-1 w-28"}

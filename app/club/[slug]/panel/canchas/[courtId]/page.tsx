@@ -92,7 +92,7 @@ export default async function HorariosPage({
             </label>
             <label className="flex flex-col gap-1 text-xs text-slate-400">
               Precio ($)
-              <input type="number" name="price" min={0} step={500} defaultValue={0} className={inputClass} />
+              <input type="number" name="price" min={0} step={1} defaultValue={0} className={inputClass} />
             </label>
           </div>
 

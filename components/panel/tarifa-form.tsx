@@ -88,7 +88,7 @@ export function TarifaForm({
             type="number"
             name="hourly"
             min={0}
-            step={500}
+            step={1}
             required
             placeholder="30000"
             className={inputClass}

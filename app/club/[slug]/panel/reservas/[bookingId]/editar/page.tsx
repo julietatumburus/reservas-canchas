@@ -125,7 +125,7 @@ export default async function EditarReservaPage({
                 type="number"
                 name="unitPrice"
                 min={0}
-                step={500}
+                step={1}
                 defaultValue={Math.round((booking.unitPriceCents ?? 0) / 100)}
                 className={inputClass + " mt-1"}
               />
@@ -141,7 +141,7 @@ export default async function EditarReservaPage({
             type="number"
             name="price"
             min={0}
-            step={500}
+            step={1}
             defaultValue={Math.round((booking.priceCents || 0) / 100)}
             className={inputClass + " mt-1"}
           />
@@ -233,7 +233,7 @@ export default async function EditarReservaPage({
                 type="number"
                 name="price"
                 min={0}
-                step={500}
+                step={1}
                 defaultValue={Math.round((booking.unitPriceCents ?? 0) / 100)}
                 className={inputClass}
                 aria-label="Precio que paga ($)"

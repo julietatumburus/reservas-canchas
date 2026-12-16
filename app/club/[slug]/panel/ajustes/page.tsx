@@ -1,14 +1,30 @@
 import { requireClubAccess } from "@/lib/club";
-import { actualizarAjustes } from "../actions";
+import { actualizarAjustes, desconectarMercadoPago } from "../actions";
+import { mpOAuthConfigured, mpTestToken } from "@/lib/mercadopago";
+
+const MP_MSG: Record<string, { ok: boolean; text: string }> = {
+  ok: { ok: true, text: "¡Listo! Tu cuenta de MercadoPago quedó conectada." },
+  cancelado: { ok: false, text: "Cancelaste la conexión con MercadoPago." },
+  error: { ok: false, text: "No pudimos conectar MercadoPago. Probá de nuevo." },
+  "no-config": {
+    ok: false,
+    text: "La plataforma todavía no tiene configurada la app de MercadoPago.",
+  },
+};
 
 export default async function AjustesPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ mp?: string }>;
 }) {
   const { slug } = await params;
   const { club, role, isSuperadmin } = await requireClubAccess(slug);
   const canEdit = isSuperadmin || role === "OWNER" || role === "ADMIN";
+  const mpMsg = MP_MSG[(await searchParams).mp ?? ""];
+  const mpConnected = !!club.mpAccessToken;
+  const mpTestMode = !mpConnected && !!mpTestToken();
 
   return (
     <div>
@@ -16,6 +32,67 @@ export default async function AjustesPage({
       <p className="mt-1 text-sm text-slate-400">
         Configuración de reservas del club.
       </p>
+
+      {mpMsg && (
+        <p
+          className={[
+            "mt-4 max-w-md rounded-xl border px-4 py-3 text-sm",
+            mpMsg.ok
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-200",
+          ].join(" ")}
+        >
+          {mpMsg.text}
+        </p>
+      )}
+
+      {club.mpEnabled && (
+        <div className="mt-6 max-w-md rounded-2xl border border-white/8 bg-surface/50 p-5">
+          <p className="text-sm font-semibold text-white">Cuenta de MercadoPago</p>
+          <p className="mt-1 text-xs text-slate-400">
+            Las señas se cobran en tu propia cuenta de MercadoPago y la reserva se
+            confirma sola cuando el pago se aprueba.
+          </p>
+          {mpTestMode && (
+            <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              Modo prueba: los cobros usan la cuenta de prueba de la plataforma
+              (MP_TEST_ACCESS_TOKEN). No se mueve plata real. Conectá tu cuenta
+              para cobrar de verdad.
+            </p>
+          )}
+          {mpConnected ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <span className="rounded-lg bg-emerald-500/15 px-3 py-1.5 text-sm text-emerald-200">
+                Conectada{club.mpUserId ? ` · cuenta ${club.mpUserId}` : ""}
+              </span>
+              {canEdit && (
+                <form action={desconectarMercadoPago}>
+                  <input type="hidden" name="slug" value={slug} />
+                  <button
+                    type="submit"
+                    className="rounded-lg border border-red-500/20 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
+                  >
+                    Desconectar
+                  </button>
+                </form>
+              )}
+            </div>
+          ) : canEdit && mpOAuthConfigured() ? (
+            <a
+              href={`/api/mp/oauth/connect?slug=${encodeURIComponent(slug)}`}
+              className="mt-3 inline-flex rounded-xl bg-[#009ee3] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0089c7]"
+            >
+              Conectar MercadoPago
+            </a>
+          ) : (
+            <p className="mt-3 text-xs text-amber-200">
+              {mpOAuthConfigured()
+                ? "Sin conectar."
+                : "La plataforma todavía no configuró la app de MercadoPago (MP_CLIENT_ID / MP_CLIENT_SECRET)."}
+            </p>
+          )}
+        </div>
+      )}
 
       <form
         action={actualizarAjustes}
@@ -102,11 +179,51 @@ export default async function AjustesPage({
             </label>
           </div>
 
-          <p className="mt-3 text-[11px] text-slate-500">
-            {club.mpEnabled
-              ? "MercadoPago está habilitado para este club. Necesitás configurar MP_ACCESS_TOKEN en el server."
-              : "MercadoPago no está habilitado para este club. Pedí al administrador de la plataforma que lo active."}
-          </p>
+          {club.mpEnabled ? (
+            <>
+              <input type="hidden" name="mpSection" value="1" />
+              <label className="mt-3 flex items-start gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  name="mpAllowCredit"
+                  defaultChecked={club.mpAllowCredit}
+                  disabled={!canEdit}
+                  className="mt-0.5 accent-brand-400"
+                />
+                <span>
+                  Aceptar tarjeta de crédito
+                  <span className="block text-[11px] text-slate-500">
+                    Es el medio con más comisión. Apagado, el jugador paga con
+                    dinero en cuenta o débito. Rapipago / Pago Fácil nunca se
+                    ofrecen (tardan días en acreditarse).
+                  </span>
+                </span>
+              </label>
+            </>
+          ) : (
+            <p className="mt-3 text-[11px] text-slate-500">
+              MercadoPago no está habilitado para este club. Pedí al administrador
+              de la plataforma que lo active.
+            </p>
+          )}
+
+          <label className="mt-3 block text-xs text-slate-400">
+            Tiempo para pagar la seña (min)
+            <input
+              type="number"
+              name="proofWindowMinutes"
+              min={5}
+              max={120}
+              step={5}
+              defaultValue={club.proofWindowMinutes}
+              disabled={!canEdit}
+              className={inputClass + " mt-1 w-28"}
+            />
+            <span className="mt-1 block text-[11px] text-slate-500">
+              Si no paga (o no manda el comprobante) en ese tiempo, el turno se
+              libera solo.
+            </span>
+          </label>
         </div>
 
         {club.whatsappEnabled && (
@@ -135,22 +252,7 @@ export default async function AjustesPage({
                 </span>
               </label>
 
-              <label className="block text-xs text-slate-400">
-                Ventana para enviar comprobante (min)
-                <input
-                  type="number"
-                  name="proofWindowMinutes"
-                  min={5}
-                  max={120}
-                  step={5}
-                  defaultValue={club.proofWindowMinutes}
-                  disabled={!canEdit}
-                  className={inputClass + " mt-1"}
-                />
-                <span className="mt-1 block text-[11px] text-slate-500">
-                  Si vence sin que confirmes el pago, el slot se libera.
-                </span>
-              </label>
+
             </div>
           </div>
         )}

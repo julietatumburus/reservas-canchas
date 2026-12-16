@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { fetchMpPayment, mapMpStatus } from "@/lib/payments";
+import { getClubMpToken } from "@/lib/mercadopago";
 
 // Webhook público de MercadoPago. Recibe notificaciones de cambios de pago,
-// consulta el detalle del pago contra la API de MP y actualiza Payment + Booking
-// en nuestra DB. Si MP_WEBHOOK_SECRET está configurado, verifica la firma HMAC
+// consulta el detalle del pago contra la API de MP (con el token del club dueño
+// del pago, identificado por ?pid=<Payment.id> en la notification_url) y
+// actualiza Payment + Booking en nuestra DB. Nunca confía en el body: el estado
+// sale siempre de la API de MP. Si MP_WEBHOOK_SECRET está configurado, verifica la firma HMAC
 // (recomendado para producción).
 
 /**
@@ -48,32 +51,52 @@ function verifySignature(
   }
 }
 
-async function handle(mpPaymentId: string | null) {
-  if (!mpPaymentId) return;
-  const pay = await fetchMpPayment(mpPaymentId);
-  if (!pay || !pay.externalReference) return;
+async function handle(ourPaymentId: string | null, mpPaymentId: string | null) {
+  if (!ourPaymentId || !mpPaymentId) return;
+
+  const ours = await prisma.payment.findUnique({
+    where: { id: ourPaymentId },
+    select: { id: true, clubId: true },
+  });
+  if (!ours) return;
+
+  const token = await getClubMpToken(ours.clubId);
+  if (!token) return;
+
+  const pay = await fetchMpPayment(token, mpPaymentId);
+  // El pago tiene que ser de esta Payment (evita que alguien "apruebe" una
+  // reserva con un pago ajeno).
+  if (!pay || pay.externalReference !== ours.id) return;
 
   const status = mapMpStatus(pay.status);
-  const ourPaymentId = pay.externalReference;
 
-  await prisma.payment.updateMany({
-    where: { id: ourPaymentId },
+  await prisma.payment.update({
+    where: { id: ours.id },
     data: { status, mpPaymentId },
   });
 
   if (status === "APPROVED") {
-    await prisma.booking.updateMany({
-      where: { paymentId: ourPaymentId, status: "PENDING" },
-      data: { status: "CONFIRMED" },
+    const res = await prisma.booking.updateMany({
+      where: { paymentId: ours.id, status: "PENDING" },
+      data: { status: "CONFIRMED", proofDeadline: null },
     });
+    if (res.count === 0) {
+      const existe = await prisma.booking.count({ where: { paymentId: ours.id } });
+      if (existe === 0) {
+        // Pagó después de que la reserva venció y se liberó: hay que
+        // devolverle la plata o reubicarlo a mano.
+        console.warn("MP: pago aprobado sin reserva (vencida)", { paymentId: ours.id, mpPaymentId });
+      }
+    }
   } else if (status === "REJECTED" || status === "CANCELLED") {
     await prisma.booking.deleteMany({
-      where: { paymentId: ourPaymentId, status: "PENDING" },
+      where: { paymentId: ours.id, status: "PENDING" },
     });
   }
 }
 
 export async function POST(request: Request) {
+  const pid = new URL(request.url).searchParams.get("pid");
   let mpPaymentId: string | null = null;
   try {
     const body = (await request.json()) as unknown;
@@ -98,7 +121,7 @@ export async function POST(request: Request) {
     }
   }
 
-  await handle(mpPaymentId);
+  await handle(pid, mpPaymentId);
   return NextResponse.json({ ok: true });
 }
 
@@ -115,6 +138,6 @@ export async function GET(request: Request) {
     }
   }
 
-  await handle(id);
+  await handle(url.searchParams.get("pid"), id);
   return NextResponse.json({ ok: true });
 }

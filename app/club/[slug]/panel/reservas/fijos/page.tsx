@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { DAYS, minutesToTime, formatCents } from "@/lib/slots";
-import { todayInTz } from "@/lib/availability";
+import { todayInTz, dateOnlyUtc } from "@/lib/availability";
 import { TurnoFijoForm } from "@/components/panel/turno-fijo-form";
 import { crearTurnoFijo, borrarTurnoFijo } from "../../actions";
 
@@ -23,6 +23,8 @@ export default async function TurnosFijosPage({
   const { club, role, isSuperadmin } = await requireClubAccess(slug);
   const canEdit = isSuperadmin || ["OWNER", "ADMIN", "STAFF"].includes(role);
 
+  const today = todayInTz(club.timezone);
+
   const [courts, fijos] = await Promise.all([
     prisma.court.findMany({
       where: { clubId: club.id, active: true },
@@ -30,13 +32,16 @@ export default async function TurnosFijosPage({
       select: { id: true, name: true },
     }),
     prisma.recurringBooking.findMany({
-      where: { clubId: club.id, active: true },
+      // Vigentes o futuros (los dados de baja quedan solo para el historial).
+      where: {
+        clubId: club.id,
+        active: true,
+        OR: [{ validUntil: null }, { validUntil: { gte: dateOnlyUtc(today) } }],
+      },
       include: { court: { select: { name: true } } },
       orderBy: [{ dayOfWeek: "asc" }, { startMinutes: "asc" }],
     }),
   ]);
-
-  const today = todayInTz(club.timezone);
 
   return (
     <div>
@@ -45,8 +50,8 @@ export default async function TurnosFijosPage({
       </Link>
       <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">Turnos fijos</h1>
       <p className="mt-1 text-sm text-slate-400">
-        Reservas recurrentes semanales para un cliente. La agenda los marca
-        ocupados todas las semanas dentro de la vigencia.
+        Alquileres y clases que se repiten todas las semanas. La agenda los
+        marca ocupados dentro de la vigencia y suman en Recaudación.
       </p>
 
       {canEdit && courts.length > 0 && (
@@ -80,6 +85,11 @@ export default async function TurnosFijosPage({
               <div>
                 <p className="font-semibold text-white">
                   {f.customerName}
+                  {f.kind === "CLASS" && (
+                    <span className="ml-2 rounded-md bg-accent-500/20 px-1.5 py-0.5 align-middle text-[10px] uppercase tracking-wide text-accent-300">
+                      clase{f.instructor ? ` · ${f.instructor}` : ""}
+                    </span>
+                  )}
                   <span className="ml-2 font-normal text-slate-400">
                     {DAYS[f.dayOfWeek]} {minutesToTime(f.startMinutes)}–
                     {minutesToTime(f.endMinutes)}
@@ -102,7 +112,7 @@ export default async function TurnosFijosPage({
                     type="submit"
                     className="rounded-lg border border-red-500/20 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
                   >
-                    Borrar
+                    Dar de baja
                   </button>
                 </form>
               )}

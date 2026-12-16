@@ -8,6 +8,7 @@ import {
   utcToLocalMinutes,
 } from "@/lib/availability";
 import { minutesToTime, formatCents } from "@/lib/slots";
+import { monthRevenue } from "@/lib/revenue";
 import {
   ArrowRightIcon,
   CalendarIcon,
@@ -44,7 +45,7 @@ export default async function PanelHome({
     activas,
     reservasHoy,
     reservasSemana,
-    ingresosMesAgg,
+    revenueMes,
     bookingsMes,
   ] = await Promise.all([
     prisma.court.count({ where: { clubId: club.id } }),
@@ -61,14 +62,8 @@ export default async function PanelHome({
         startTime: { gte: hoyStart, lt: en7DiasEnd },
       },
     }),
-    prisma.booking.aggregate({
-      where: {
-        clubId: club.id,
-        status: "CONFIRMED",
-        startTime: { gte: mesStart, lt: en7DiasEnd },
-      },
-      _sum: { priceCents: true },
-    }),
+    // Mismo cálculo que la pantalla de Recaudación (incluye turnos fijos y clases).
+    monthRevenue(club, today.slice(0, 7)),
     prisma.booking.findMany({
       where: {
         clubId: club.id,
@@ -86,7 +81,7 @@ export default async function PanelHome({
     }),
   ]);
 
-  const ingresosMes = ingresosMesAgg._sum.priceCents ?? 0;
+  const ingresosMes = revenueMes.total;
 
   // Top 5 horarios más reservados del mes (por inicio en hora local del club).
   const horarioCount = new Map<number, number>();

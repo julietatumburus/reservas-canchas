@@ -25,6 +25,7 @@ export function TurnoFijoForm({
   const [ok, setOk] = useState(false);
   const [pending, start] = useTransition();
   const [pesos, setPesos] = useState(0);
+  const [kind, setKind] = useState<"COURT" | "CLASS">("COURT");
 
   function onSubmit(fd: FormData) {
     setError(null);
@@ -36,6 +37,7 @@ export function TurnoFijoForm({
       } else {
         formRef.current?.reset();
         setPesos(0);
+        setKind("COURT");
         setOk(true);
       }
     });
@@ -49,7 +51,27 @@ export function TurnoFijoForm({
     >
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="priceCents" value={Math.round(pesos * 100)} />
-      <p className="text-sm font-semibold text-white">Nuevo turno fijo</p>
+      <input type="hidden" name="kind" value={kind} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-semibold text-white">
+          {kind === "CLASS" ? "Nueva clase fija" : "Nuevo turno fijo"}
+        </p>
+        <div className="flex gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+          {(["COURT", "CLASS"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setKind(k)}
+              className={[
+                "rounded-lg px-3 py-1.5 text-sm",
+                k === kind ? "bg-brand-500/20 text-white" : "text-slate-300 hover:bg-white/5",
+              ].join(" ")}
+            >
+              {k === "COURT" ? "Alquiler" : "Clase"}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-xs text-slate-400">
@@ -90,15 +112,21 @@ export function TurnoFijoForm({
           </select>
         </label>
         <label className="flex flex-col gap-1 text-xs text-slate-400">
-          Cliente
+          {kind === "CLASS" ? "Alumno / grupo" : "Cliente"}
           <input name="customerName" required placeholder="Nombre y apellido" className={inputClass} />
         </label>
+        {kind === "CLASS" && (
+          <label className="flex flex-col gap-1 text-xs text-slate-400">
+            Profesor
+            <input name="instructor" placeholder="Nombre del profe" className={inputClass} />
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-xs text-slate-400">
           Teléfono (opcional)
           <input name="customerPhone" placeholder="11 5555 5555" className={inputClass} />
         </label>
         <label className="flex flex-col gap-1 text-xs text-slate-400">
-          Precio ($)
+          {kind === "CLASS" ? "Precio de la clase ($)" : "Precio ($)"}
           <input
             type="number"
             min={0}
@@ -119,7 +147,7 @@ export function TurnoFijoForm({
       </div>
 
       {error && <p className="text-xs text-red-300">{error}</p>}
-      {ok && <p className="text-xs text-accent-300">Turno fijo creado.</p>}
+      {ok && <p className="text-xs text-accent-300">Listo, quedó creado.</p>}
 
       <button
         type="submit"

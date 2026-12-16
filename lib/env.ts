@@ -31,9 +31,17 @@ const envSchema = z.object({
   // Habilita el login de prueba (dev). Poné "false" para desactivarlo.
   ALLOW_DEV_LOGIN: z.string().optional(),
 
-  // MercadoPago (iteración 4)
-  MP_ACCESS_TOKEN: z.string().optional(),
+  // MercadoPago: app de la plataforma (OAuth). Cada club conecta su cuenta.
+  MP_CLIENT_ID: z.string().optional(),
+  MP_CLIENT_SECRET: z.string().optional(),
   MP_WEBHOOK_SECRET: z.string().optional(),
+  // Comisión de la plataforma sobre cada seña (%), 0 = sin comisión.
+  MP_MARKETPLACE_FEE_PERCENT: z.string().optional(),
+  // Modo prueba: token de una cuenta vendedora de prueba (ver .env.example).
+  MP_TEST_ACCESS_TOKEN: z.string().optional(),
+  MP_TEST_MODE: z.string().optional(),
+  // Clave para encriptar tokens en la DB (si falta, se usa AUTH_SECRET).
+  TOKEN_ENCRYPTION_KEY: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

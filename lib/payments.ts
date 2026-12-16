@@ -18,68 +18,86 @@ export function computeDeposit(priceCents: number, club: ClubDepositCfg): number
   return 0;
 }
 
-function getMpClient(): MercadoPagoConfig | null {
-  // MVP: token único de plataforma. Más adelante se puede usar Club.mpAccessToken
-  // por club (MercadoPago Marketplace).
-  const token = process.env.MP_ACCESS_TOKEN;
-  if (!token) return null;
-  return new MercadoPagoConfig({ accessToken: token });
-}
-
 export type CreatePreferenceArgs = {
+  accessToken: string; // token del club (OAuth) — la plata cae en su cuenta
   paymentId: string; // nuestra Payment.id (external_reference)
   amountCents: number;
   description: string;
   successUrl: string;
   failureUrl: string;
   notificationUrl: string;
+  expiresAt: Date; // después de esto el checkout ya no acepta pagos
+  allowCredit: boolean; // tarjeta de crédito (la más cara)
+  marketplaceFeeCents: number; // comisión de la plataforma (0 = nada)
 };
 
 export async function createMpPreference(
   args: CreatePreferenceArgs,
 ): Promise<{ initPoint: string; preferenceId: string } | null> {
-  const client = getMpClient();
-  if (!client) return null;
-
+  const client = new MercadoPagoConfig({ accessToken: args.accessToken });
   const pref = new Preference(client);
-  const result = await pref.create({
-    body: {
-      items: [
-        {
-          id: args.paymentId,
-          title: args.description,
-          quantity: 1,
-          currency_id: "ARS",
-          unit_price: args.amountCents / 100,
-        },
-      ],
-      external_reference: args.paymentId,
-      back_urls: {
-        success: args.successUrl,
-        failure: args.failureUrl,
-        pending: args.successUrl,
-      },
-      auto_return: "approved",
-      notification_url: args.notificationUrl,
-    },
-  });
 
-  if (!result.init_point || !result.id) return null;
-  return { initPoint: result.init_point, preferenceId: String(result.id) };
+  // Medios que tardan días en acreditarse (Rapipago, Pago Fácil, cajero) no
+  // sirven para una seña con vencimiento de minutos.
+  const excluded = [{ id: "ticket" }, { id: "atm" }];
+  if (!args.allowCredit) excluded.push({ id: "credit_card" });
+
+  try {
+    const result = await pref.create({
+      body: {
+        items: [
+          {
+            id: args.paymentId,
+            title: args.description,
+            quantity: 1,
+            currency_id: "ARS",
+            unit_price: args.amountCents / 100,
+          },
+        ],
+        external_reference: args.paymentId,
+        back_urls: {
+          success: args.successUrl,
+          failure: args.failureUrl,
+          pending: args.successUrl,
+        },
+        auto_return: "approved",
+        notification_url: args.notificationUrl,
+        payment_methods: { excluded_payment_types: excluded, installments: 1 },
+        expires: true,
+        expiration_date_from: new Date().toISOString(),
+        expiration_date_to: args.expiresAt.toISOString(),
+        ...(args.marketplaceFeeCents > 0
+          ? { marketplace_fee: args.marketplaceFeeCents / 100 }
+          : {}),
+      },
+    });
+    if (!result.init_point || !result.id) return null;
+    return { initPoint: result.init_point, preferenceId: String(result.id) };
+  } catch (e) {
+    console.error("MercadoPago: no se pudo crear la preferencia", e);
+    return null;
+  }
 }
 
-export async function fetchMpPayment(mpPaymentId: string): Promise<{
+export async function fetchMpPayment(
+  accessToken: string,
+  mpPaymentId: string,
+): Promise<{
   status: string;
   externalReference: string | null;
 } | null> {
-  const client = getMpClient();
-  if (!client) return null;
+  const client = new MercadoPagoConfig({ accessToken });
   const pay = new Payment(client);
-  const result = await pay.get({ id: mpPaymentId });
-  return {
-    status: result.status ?? "unknown",
-    externalReference: result.external_reference ?? null,
-  };
+  try {
+    const result = await pay.get({ id: mpPaymentId });
+    return {
+      status: result.status ?? "unknown",
+      externalReference: result.external_reference ?? null,
+    };
+  } catch (e) {
+    console.error("MercadoPago: no se pudo leer el pago", mpPaymentId, e);
+    return null;
+  }
 }
 
 /** Construye el link de wa.me con un mensaje prearmado. */

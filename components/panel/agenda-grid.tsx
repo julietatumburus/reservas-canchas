@@ -115,6 +115,11 @@ function SlotRow({
           <span className={`truncate font-medium ${nameCls}`}>
             {slot.label ?? "Ocupado"}
           </span>
+          {slot.kind === "CLASS" && (
+            <span className="ml-1 rounded-md bg-accent-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-accent-300">
+              clase
+            </span>
+          )}
           {pending && (
             <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-200">
               pendiente
@@ -206,6 +211,10 @@ function NuevaReservaModal({
   const [durIdx, setDurIdx] = useState(0);
   const dur = slot.durations[durIdx];
   const [pesos, setPesos] = useState(Math.round(dur.priceCents / 100));
+  const [kind, setKind] = useState<"COURT" | "CLASS">("COURT");
+  const [classMode, setClassMode] = useState<"PRIVATE" | "GROUP">("PRIVATE");
+  const [unitPesos, setUnitPesos] = useState(0);
+  const grupal = kind === "CLASS" && classMode === "GROUP";
 
   function elegirDuracion(idx: number) {
     setDurIdx(idx);
@@ -230,7 +239,9 @@ function NuevaReservaModal({
         className="w-full max-w-sm rounded-2xl border border-white/10 bg-bg-soft p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className="text-sm font-semibold text-white">Nueva reserva</p>
+        <p className="text-sm font-semibold text-white">
+          {kind === "CLASS" ? "Nueva clase" : "Nueva reserva"}
+        </p>
         <p className="mt-0.5 text-xs text-slate-400">
           {court.name} · {slot.start}–{dur.end}
         </p>
@@ -242,6 +253,18 @@ function NuevaReservaModal({
           <input type="hidden" name="startMinutes" value={slot.startMinutes} />
           <input type="hidden" name="endMinutes" value={dur.endMinutes} />
           <input type="hidden" name="priceCents" value={Math.round(pesos * 100)} />
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="classMode" value={classMode} />
+          <input type="hidden" name="unitPriceCents" value={Math.round(unitPesos * 100)} />
+
+          <Toggle
+            value={kind}
+            onChange={(v) => setKind(v as "COURT" | "CLASS")}
+            options={[
+              { value: "COURT", label: "Alquiler" },
+              { value: "CLASS", label: "Clase" },
+            ]}
+          />
 
           {slot.durations.length > 1 && (
             <div>
@@ -266,31 +289,82 @@ function NuevaReservaModal({
             </div>
           )}
 
+          {kind === "CLASS" && (
+            <>
+              <Toggle
+                value={classMode}
+                onChange={(v) => setClassMode(v as "PRIVATE" | "GROUP")}
+                options={[
+                  { value: "PRIVATE", label: "Particular" },
+                  { value: "GROUP", label: "Grupal (cupos)" },
+                ]}
+              />
+              <label className="flex flex-col gap-1 text-xs text-slate-400">
+                Profesor
+                <input name="instructor" placeholder="Nombre del profe" className={inputClass} />
+              </label>
+            </>
+          )}
+
           <label className="flex flex-col gap-1 text-xs text-slate-400">
-            Cliente
+            {grupal ? "Nombre de la clase" : kind === "CLASS" ? "Alumno" : "Cliente"}
             <input
               name="customerName"
               required
               autoFocus
-              placeholder="Nombre y apellido"
+              placeholder={grupal ? "Ej. Clase grupal intermedios" : "Nombre y apellido"}
               className={inputClass}
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
-            Teléfono (opcional)
-            <input name="customerPhone" placeholder="11 5555 5555" className={inputClass} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
-            Precio ($)
-            <input
-              type="number"
-              min={0}
-              step={500}
-              value={pesos}
-              onChange={(e) => setPesos(Number(e.target.value))}
-              className={inputClass}
-            />
-          </label>
+
+          {grupal ? (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 text-xs text-slate-400">
+                Cupos
+                <input
+                  type="number"
+                  name="capacity"
+                  min={2}
+                  max={50}
+                  defaultValue={4}
+                  className={inputClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-400">
+                Precio por alumno ($)
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={unitPesos}
+                  onChange={(e) => setUnitPesos(Number(e.target.value))}
+                  className={inputClass}
+                />
+              </label>
+              <p className="col-span-2 text-[11px] text-slate-500">
+                Los alumnos se anotan después desde &quot;Editar&quot;. El total de la
+                clase es la suma de lo que paga cada uno.
+              </p>
+            </div>
+          ) : (
+            <>
+              <label className="flex flex-col gap-1 text-xs text-slate-400">
+                Teléfono (opcional)
+                <input name="customerPhone" placeholder="11 5555 5555" className={inputClass} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-slate-400">
+                {kind === "CLASS" ? "Precio de la clase ($)" : "Precio ($)"}
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={pesos}
+                  onChange={(e) => setPesos(Number(e.target.value))}
+                  className={inputClass}
+                />
+              </label>
+            </>
+          )}
 
           {error && <p className="text-xs text-red-300">{error}</p>}
 
@@ -307,11 +381,39 @@ function NuevaReservaModal({
               disabled={pending}
               className="rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2 text-sm font-semibold text-[#06121f] disabled:opacity-60"
             >
-              {pending ? "Guardando…" : "Reservar"}
+              {pending ? "Guardando…" : kind === "CLASS" ? "Crear clase" : "Reservar"}
             </button>
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+function Toggle({
+  value,
+  onChange,
+  options,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <div className="flex gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={[
+            "flex-1 rounded-lg px-3 py-1.5 text-sm",
+            o.value === value ? "bg-brand-500/20 text-white" : "text-slate-300 hover:bg-white/5",
+          ].join(" ")}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }

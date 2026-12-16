@@ -12,7 +12,8 @@ import {
   utcToLocalMinutes,
 } from "@/lib/availability";
 import { minutesToTime, formatCents } from "@/lib/slots";
-import { validarSlot } from "@/lib/booking";
+import { validarSlot, purgeExpiredPending } from "@/lib/booking";
+import { getClubMpToken, marketplaceFeeCents } from "@/lib/mercadopago";
 import {
   computeDeposit,
   createMpPreference,
@@ -75,6 +76,9 @@ export async function crearReservaJugador(
   );
   if (error) return { error };
 
+  // Libera filas PENDING vencidas de esta cancha (si no, chocan con el unique).
+  await purgeExpiredPending(courtId);
+
   const startUtc = localToUtc(dateStr, startMinutes, club.timezone);
   const endUtc = localToUtc(dateStr, endMinutes, club.timezone);
   const depositCents = computeDeposit(priceCents, club);
@@ -102,19 +106,19 @@ export async function crearReservaJugador(
   }
 
   // Hay seña: elegir método según config del club.
-  const mpAvailable = club.mpEnabled && !!process.env.MP_ACCESS_TOKEN;
+  // MP: solo si el superadmin lo habilitó Y el club conectó su cuenta.
+  const mpToken = club.mpEnabled ? await getClubMpToken(club.id) : null;
+  const mpAvailable = !!mpToken;
   const waAvailable = club.whatsappEnabled && !!club.whatsappPhone;
 
   if (!mpAvailable && !waAvailable) {
     return { error: "El club no tiene un medio de pago configurado para la seña." };
   }
 
-  // Crear el booking PENDING + Payment PENDING (la única variable es el deadline
-  // que aplica solo al flujo WhatsApp; en MP no se usa).
+  // Booking PENDING + Payment PENDING con plazo para pagar (MP) o mandar el
+  // comprobante (WhatsApp). Si vence, el slot se libera solo.
   const useWhatsapp = !mpAvailable; // si MP no está, vamos por WhatsApp (si está)
-  const proofDeadline = useWhatsapp
-    ? new Date(Date.now() + club.proofWindowMinutes * 60_000)
-    : null;
+  const proofDeadline = new Date(Date.now() + club.proofWindowMinutes * 60_000);
 
   let bookingId: string;
   let paymentId: string;
@@ -168,12 +172,17 @@ export async function crearReservaJugador(
   // --- Flujo MercadoPago ---
   const baseUrl = process.env.AUTH_URL ?? "";
   const pref = await createMpPreference({
+    accessToken: mpToken!,
     paymentId,
     amountCents: depositCents,
     description: `Seña ${club.name} · ${dateStr} ${minutesToTime(startMinutes)}`,
     successUrl: `${baseUrl}/mis-turnos`,
     failureUrl: `${baseUrl}/mis-turnos`,
-    notificationUrl: `${baseUrl}/api/mp/webhook`,
+    // pid: con qué Payment (y por ende con qué token de club) leer el pago.
+    notificationUrl: `${baseUrl}/api/mp/webhook?pid=${paymentId}`,
+    expiresAt: proofDeadline,
+    allowCredit: club.mpAllowCredit,
+    marketplaceFeeCents: marketplaceFeeCents(depositCents),
   });
 
   if (!pref) {

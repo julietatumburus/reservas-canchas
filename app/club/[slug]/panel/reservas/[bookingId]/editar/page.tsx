@@ -4,7 +4,7 @@ import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { utcToLocalMinutes } from "@/lib/availability";
 import { minutesToTime, formatCents } from "@/lib/slots";
-import { editarReserva } from "../../../actions";
+import { editarReserva, agregarAlumno, quitarAlumno } from "../../../actions";
 
 const fmtFecha = (d: Date, tz: string) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -26,9 +26,15 @@ export default async function EditarReservaPage({
 
   const booking = await prisma.booking.findFirst({
     where: { id: bookingId, clubId: club.id },
-    include: { court: { select: { name: true } } },
+    include: {
+      court: { select: { name: true } },
+      attendees: { orderBy: { createdAt: "asc" } },
+    },
   });
   if (!booking) notFound();
+  const esClase = booking.kind === "CLASS";
+  const grupal = esClase && booking.capacity !== null;
+  const lleno = grupal && booking.attendees.length >= (booking.capacity ?? 0);
 
   const sm = utcToLocalMinutes(booking.startTime, club.timezone);
   const em = utcToLocalMinutes(booking.endTime, club.timezone);
@@ -48,7 +54,7 @@ export default async function EditarReservaPage({
         ← Reservas
       </Link>
       <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
-        Editar reserva
+        {grupal ? "Clase grupal" : esClase ? "Editar clase" : "Editar reserva"}
       </h1>
       <p className="mt-1 text-sm text-slate-400">
         {booking.court.name} ·{" "}
@@ -68,8 +74,20 @@ export default async function EditarReservaPage({
         <input type="hidden" name="slug" value={slug} />
         <input type="hidden" name="bookingId" value={bookingId} />
 
+        {esClase && (
+          <label className="block text-xs text-slate-400">
+            Profesor
+            <input
+              name="instructor"
+              defaultValue={booking.instructor ?? ""}
+              placeholder="Nombre del profe"
+              className={inputClass + " mt-1"}
+            />
+          </label>
+        )}
+
         <label className="block text-xs text-slate-400">
-          Nombre del cliente
+          {grupal ? "Nombre de la clase" : esClase ? "Alumno" : "Nombre del cliente"}
           <input
             name="customerName"
             required
@@ -88,8 +106,37 @@ export default async function EditarReservaPage({
           />
         </label>
 
+        {grupal ? (
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-slate-400">
+              Cupos
+              <input
+                type="number"
+                name="capacity"
+                min={Math.max(2, booking.attendees.length)}
+                max={50}
+                defaultValue={booking.capacity ?? 4}
+                className={inputClass + " mt-1"}
+              />
+            </label>
+            <label className="block text-xs text-slate-400">
+              Precio por alumno ($)
+              <input
+                type="number"
+                name="unitPrice"
+                min={0}
+                step={500}
+                defaultValue={Math.round((booking.unitPriceCents ?? 0) / 100)}
+                className={inputClass + " mt-1"}
+              />
+            </label>
+            <p className="col-span-2 text-[11px] text-slate-500">
+              Total de la clase: {formatCents(booking.priceCents)} (suma de los alumnos).
+            </p>
+          </div>
+        ) : (
         <label className="block text-xs text-slate-400">
-          Precio ($)
+          {esClase ? "Precio de la clase ($)" : "Precio ($)"}
           <input
             type="number"
             name="price"
@@ -102,6 +149,7 @@ export default async function EditarReservaPage({
             Actual: {formatCents(booking.priceCents)}
           </span>
         </label>
+        )}
 
         <label className="block text-xs text-slate-400">
           Notas internas
@@ -129,6 +177,79 @@ export default async function EditarReservaPage({
           </button>
         </div>
       </form>
+
+      {grupal && (
+        <div className="mt-6 max-w-md rounded-2xl border border-white/8 bg-surface/50 p-5">
+          <p className="text-sm font-semibold text-white">
+            Alumnos{" "}
+            <span className="font-normal text-slate-400">
+              ({booking.attendees.length}/{booking.capacity})
+            </span>
+          </p>
+
+          <div className="mt-3 space-y-2">
+            {booking.attendees.length === 0 && (
+              <p className="text-sm text-slate-500">Todavía no hay alumnos anotados.</p>
+            )}
+            {booking.attendees.map((a) => (
+              <div
+                key={a.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-3 py-2 text-sm"
+              >
+                <span className="min-w-0 truncate text-slate-200">
+                  {a.name}
+                  {a.phone && <span className="ml-2 text-xs text-slate-500">{a.phone}</span>}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="tabular-nums text-white">{formatCents(a.priceCents)}</span>
+                  <form action={quitarAlumno}>
+                    <input type="hidden" name="slug" value={slug} />
+                    <input type="hidden" name="bookingId" value={bookingId} />
+                    <input type="hidden" name="id" value={a.id} />
+                    <button
+                      type="submit"
+                      className="rounded-md border border-red-500/20 px-2 py-1 text-[11px] text-red-300 hover:bg-red-500/10"
+                    >
+                      Quitar
+                    </button>
+                  </form>
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {!lleno ? (
+            <form action={agregarAlumno} className="mt-4 grid grid-cols-2 gap-2">
+              <input type="hidden" name="slug" value={slug} />
+              <input type="hidden" name="bookingId" value={bookingId} />
+              <input
+                name="name"
+                required
+                placeholder="Nombre del alumno"
+                className={inputClass + " col-span-2"}
+              />
+              <input name="phone" placeholder="Teléfono (opcional)" className={inputClass} />
+              <input
+                type="number"
+                name="price"
+                min={0}
+                step={500}
+                defaultValue={Math.round((booking.unitPriceCents ?? 0) / 100)}
+                className={inputClass}
+                aria-label="Precio que paga ($)"
+              />
+              <button
+                type="submit"
+                className="col-span-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/5"
+              >
+                Anotar alumno
+              </button>
+            </form>
+          ) : (
+            <p className="mt-4 text-xs text-amber-200">Clase completa.</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

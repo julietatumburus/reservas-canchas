@@ -4,8 +4,15 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireClubAccess } from "@/lib/club";
 import { timeToMinutes } from "@/lib/slots";
-import { localToUtc, dateOnlyUtc, isValidDateStr } from "@/lib/availability";
-import { validarSlot } from "@/lib/booking";
+import {
+  localToUtc,
+  dateOnlyUtc,
+  isValidDateStr,
+  todayInTz,
+  shiftDate,
+} from "@/lib/availability";
+import { validarSlot, purgeExpiredPending } from "@/lib/booking";
+import { disconnectClubMp } from "@/lib/mercadopago";
 
 const SPORTS = ["PADEL", "TENIS", "FUTBOL", "OTRO"] as const;
 type Sport = (typeof SPORTS)[number];
@@ -150,9 +157,14 @@ export async function actualizarAjustes(formData: FormData) {
     Math.max(5, Number.isFinite(proofRaw) ? proofRaw : 15),
   );
 
+  // El checkbox solo existe si se mostró la sección de MercadoPago.
+  const mpAllowCredit =
+    formData.get("mpSection") === "1" ? formData.get("mpAllowCredit") === "on" : undefined;
+
   await prisma.club.update({
     where: { id: club.id },
     data: {
+      ...(mpAllowCredit !== undefined ? { mpAllowCredit } : {}),
       bookingWindowDays,
       depositMode,
       depositAmountCents,
@@ -162,6 +174,54 @@ export async function actualizarAjustes(formData: FormData) {
     },
   });
   revalidatePath(`/club/${slug}/panel/ajustes`);
+}
+
+export async function desconectarMercadoPago(formData: FormData) {
+  const slug = String(formData.get("slug"));
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  await disconnectClubMp(club.id);
+  revalidatePath(`/club/${slug}/panel/ajustes`);
+}
+
+// ---- Tarifas por franja horaria -------------------------------------------
+
+export async function crearTarifa(formData: FormData): Promise<ReservaResult> {
+  const slug = String(formData.get("slug"));
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+
+  const days = formData
+    .getAll("dias")
+    .map((d) => Number(d))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  const startMinutes = timeToMinutes(String(formData.get("start") ?? ""));
+  const endRaw = String(formData.get("end") ?? "");
+  // "00:00" como fin = medianoche (fin del día).
+  const endMinutes = endRaw === "00:00" ? 24 * 60 : timeToMinutes(endRaw);
+  const pesos = Math.round(Number(formData.get("hourly") ?? 0));
+  const sportRaw = String(formData.get("sport") ?? "");
+  const sport = (SPORTS as readonly string[]).includes(sportRaw) ? (sportRaw as Sport) : null;
+
+  if (days.length === 0) return { error: "Elegí al menos un día." };
+  if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
+    return { error: "Rango horario inválido." };
+  }
+  if (!Number.isFinite(pesos) || pesos <= 0) return { error: "Cargá el precio por hora." };
+
+  await prisma.priceRule.create({
+    data: { clubId: club.id, sport, days, startMinutes, endMinutes, hourlyCents: pesos * 100 },
+  });
+  revalidatePath(`/club/${slug}/panel/tarifas`);
+  revalidatePath(`/club/${slug}/panel/reservas`);
+  return {};
+}
+
+export async function borrarTarifa(formData: FormData) {
+  const slug = String(formData.get("slug"));
+  const id = String(formData.get("id") ?? "");
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  await prisma.priceRule.deleteMany({ where: { id, clubId: club.id } });
+  revalidatePath(`/club/${slug}/panel/tarifas`);
+  revalidatePath(`/club/${slug}/panel/reservas`);
 }
 
 // ---- Cierres / excepciones (anular turnos en una fecha) -------------------
@@ -241,7 +301,18 @@ export async function crearReservaManual(
   const endMinutes = Number(formData.get("endMinutes"));
   const customerName = String(formData.get("customerName") ?? "").trim();
   const customerPhone = String(formData.get("customerPhone") ?? "").trim();
-  const priceCents = Math.max(0, Math.round(Number(formData.get("priceCents") ?? 0)));
+  let priceCents = Math.max(0, Math.round(Number(formData.get("priceCents") ?? 0)));
+
+  // Tipo: alquiler de cancha o clase (particular o grupal con cupos).
+  const kind = formData.get("kind") === "CLASS" ? "CLASS" : "COURT";
+  const instructor = String(formData.get("instructor") ?? "").trim() || null;
+  const grupal = kind === "CLASS" && formData.get("classMode") === "GROUP";
+  const capacityRaw = Math.round(Number(formData.get("capacity") ?? 0));
+  const capacity = grupal ? Math.min(50, Math.max(2, capacityRaw || 4)) : null;
+  const unitPriceCents = grupal
+    ? Math.max(0, Math.round(Number(formData.get("unitPriceCents") ?? 0)))
+    : null;
+  if (grupal) priceCents = 0; // se suma a medida que se anotan alumnos
 
   if (!isValidDateStr(dateStr)) return { error: "Fecha inválida." };
   if (
@@ -251,7 +322,11 @@ export async function crearReservaManual(
   ) {
     return { error: "Horario inválido." };
   }
-  if (customerName.length < 2) return { error: "Cargá el nombre del cliente." };
+  if (customerName.length < 2) {
+    return {
+      error: grupal ? "Poné un nombre a la clase." : "Cargá el nombre del cliente.",
+    };
+  }
 
   const court = await prisma.court.findFirst({
     where: { id: courtId, clubId: club.id, active: true },
@@ -267,6 +342,8 @@ export async function crearReservaManual(
   );
   if (error) return { error };
 
+  await purgeExpiredPending(courtId);
+
   try {
     await prisma.booking.create({
       data: {
@@ -278,6 +355,10 @@ export async function crearReservaManual(
         priceCents,
         customerName,
         customerPhone: customerPhone || null,
+        kind,
+        instructor: kind === "CLASS" ? instructor : null,
+        capacity,
+        unitPriceCents,
       },
     });
   } catch {
@@ -312,15 +393,88 @@ export async function editarReserva(formData: FormData) {
   const priceCents = pesos * 100;
   const notesRaw = String(formData.get("notes") ?? "").trim();
   const notes = notesRaw.length > 0 ? notesRaw : null;
+  const instructor = String(formData.get("instructor") ?? "").trim() || null;
 
   if (customerName.length < 2) return;
 
-  await prisma.booking.updateMany({
+  const booking = await prisma.booking.findFirst({
     where: { id: bookingId, clubId: club.id },
-    data: { customerName, customerPhone, priceCents, notes },
+    select: { kind: true, capacity: true },
+  });
+  if (!booking) return;
+  const grupal = booking.kind === "CLASS" && booking.capacity !== null;
+  const unitPesos = Math.max(0, Math.round(Number(formData.get("unitPrice") ?? 0)));
+  const capRaw = Math.round(Number(formData.get("capacity") ?? 0));
+
+  await prisma.booking.update({
+    where: { id: bookingId },
+    data: {
+      customerName,
+      customerPhone,
+      notes,
+      ...(booking.kind === "CLASS" ? { instructor } : {}),
+      // En una clase grupal el precio total es la suma de los alumnos.
+      ...(grupal
+        ? {
+            unitPriceCents: unitPesos * 100,
+            capacity: Math.min(50, Math.max(2, capRaw || booking.capacity!)),
+          }
+        : { priceCents }),
+    },
   });
   revalidatePath(`/club/${slug}/panel/reservas`);
   revalidatePath(`/club/${slug}/panel/clientes`);
+}
+
+// ---- Alumnos de una clase grupal ------------------------------------------
+
+async function recalcularClase(bookingId: string) {
+  const agg = await prisma.classAttendee.aggregate({
+    where: { bookingId },
+    _sum: { priceCents: true },
+  });
+  await prisma.booking.update({
+    where: { id: bookingId },
+    data: { priceCents: agg._sum.priceCents ?? 0 },
+  });
+}
+
+export async function agregarAlumno(formData: FormData) {
+  const slug = String(formData.get("slug"));
+  const bookingId = String(formData.get("bookingId") ?? "");
+  const { club } = await requireClubAccess(slug);
+
+  const name = String(formData.get("name") ?? "").trim();
+  const phone = String(formData.get("phone") ?? "").trim() || null;
+  const pesos = Math.max(0, Math.round(Number(formData.get("price") ?? 0)));
+  if (name.length < 2) return;
+
+  const clase = await prisma.booking.findFirst({
+    where: { id: bookingId, clubId: club.id, kind: "CLASS", capacity: { not: null } },
+    include: { _count: { select: { attendees: true } } },
+  });
+  if (!clase || clase._count.attendees >= (clase.capacity ?? 0)) return;
+
+  await prisma.classAttendee.create({
+    data: { bookingId, name, phone, priceCents: pesos * 100 },
+  });
+  await recalcularClase(bookingId);
+  revalidatePath(`/club/${slug}/panel/reservas`);
+  revalidatePath(`/club/${slug}/panel/reservas/${bookingId}/editar`);
+}
+
+export async function quitarAlumno(formData: FormData) {
+  const slug = String(formData.get("slug"));
+  const bookingId = String(formData.get("bookingId") ?? "");
+  const id = String(formData.get("id") ?? "");
+  const { club } = await requireClubAccess(slug);
+
+  await prisma.classAttendee.deleteMany({
+    where: { id, booking: { id: bookingId, clubId: club.id } },
+  });
+  await recalcularClase(bookingId);
+  revalidatePath(`/club/${slug}/panel/reservas`);
+  revalidatePath(`/club/${slug}/panel/reservas/${bookingId}/editar`);
 }
 
 /** El staff marca el pago recibido (transferencia/WhatsApp) → CONFIRMED. */
@@ -367,6 +521,8 @@ export async function crearTurnoFijo(
   const priceCents = Math.max(0, Math.round(Number(formData.get("priceCents") ?? 0)));
   const validFromStr = String(formData.get("validFrom") ?? "");
   const validUntilStr = String(formData.get("validUntil") ?? "").trim();
+  const kind = formData.get("kind") === "CLASS" ? "CLASS" : "COURT";
+  const instructor = String(formData.get("instructor") ?? "").trim() || null;
 
   if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
     return { error: "Día inválido." };
@@ -395,6 +551,8 @@ export async function crearTurnoFijo(
       priceCents,
       customerName,
       customerPhone: customerPhone || null,
+      kind,
+      instructor: kind === "CLASS" ? instructor : null,
       validFrom: dateOnlyUtc(validFromStr),
       validUntil: validUntilStr ? dateOnlyUtc(validUntilStr) : null,
     },
@@ -405,14 +563,30 @@ export async function crearTurnoFijo(
   return {};
 }
 
+/**
+ * Da de baja un turno fijo a partir de hoy. No se borra la fila: la vigencia
+ * pasada sigue contando en el reporte de recaudación de meses anteriores.
+ * Si todavía no había empezado, sí se borra.
+ */
 export async function borrarTurnoFijo(formData: FormData) {
   const slug = String(formData.get("slug"));
   const id = String(formData.get("id") ?? "");
   const { club } = await requireClubAccess(slug);
 
-  await prisma.recurringBooking.deleteMany({
-    where: { id, clubId: club.id },
-  });
+  const fijo = await prisma.recurringBooking.findFirst({ where: { id, clubId: club.id } });
+  if (!fijo) return;
+
+  const ayer = dateOnlyUtc(shiftDate(todayInTz(club.timezone), -1));
+  if (fijo.validFrom > ayer) {
+    await prisma.recurringBooking.delete({ where: { id } });
+  } else {
+    await prisma.recurringBooking.update({
+      where: { id },
+      data: {
+        validUntil: fijo.validUntil && fijo.validUntil < ayer ? fijo.validUntil : ayer,
+      },
+    });
+  }
   revalidatePath(`/club/${slug}/panel/reservas/fijos`);
   revalidatePath(`/club/${slug}/panel/reservas`);
 }

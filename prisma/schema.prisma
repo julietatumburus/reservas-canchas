@@ -40,6 +40,12 @@ enum BookingStatus {
   NO_SHOW
 }
 
+// Qué se reservó: alquiler de cancha o clase (particular o grupal).
+enum BookingKind {
+  COURT
+  CLASS
+}
+
 enum PaymentType {
   BOOKING
   SUBSCRIPTION
@@ -96,8 +102,14 @@ model Club {
   // Ventana de reserva: hasta cuántos días en el futuro puede reservar un jugador.
   bookingWindowDays Int @default(14)
 
-  // Cuenta de MercadoPago del club (token encriptado en reposo).
-  mpAccessToken String?
+  // Cuenta de MercadoPago del club, conectada por OAuth (tokens encriptados
+  // en reposo con AES-256-GCM, ver lib/crypto.ts). La seña cae en esta cuenta.
+  mpAccessToken    String?
+  mpRefreshToken   String?
+  mpTokenExpiresAt DateTime?
+  mpUserId         String?
+  // Aceptar tarjeta de crédito en el checkout (la más cara). Por defecto no.
+  mpAllowCredit    Boolean   @default(false)
 
   // Seña: cómo cobrar el depósito al reservar.
   depositMode        DepositMode @default(NONE)
@@ -109,8 +121,8 @@ model Club {
   mpEnabled       Boolean @default(true)
   whatsappEnabled Boolean @default(false)
   whatsappPhone   String?
-  // Minutos para que el jugador envíe el comprobante (flujo WhatsApp).
-  // Si vence sin que el club confirme el pago, se libera el slot.
+  // Minutos para pagar la seña (MercadoPago) o enviar el comprobante (WhatsApp).
+  // Si vence sin pago confirmado, se libera el slot.
   proofWindowMinutes Int @default(15)
 
   subscriptionStatus SubscriptionStatus @default(TRIALING)
@@ -123,6 +135,7 @@ model Club {
   bookings          Booking[]
   recurringBookings RecurringBooking[]
   payments          Payment[]
+  priceRules        PriceRule[]
   subscription      Subscription?
 
   @@index([slug])
@@ -279,6 +292,13 @@ model Booking {
   customerPhone String?
   notes         String?
 
+  // Clases: tipo, profesor y (si es grupal) cupos + precio por alumno.
+  // En una clase grupal, priceCents = suma de lo que paga cada alumno.
+  kind           BookingKind @default(COURT)
+  instructor     String?
+  capacity       Int? // null = particular / alquiler
+  unitPriceCents Int? // precio por alumno (clase grupal)
+
   paymentId String? @unique
 
   // Vencimiento del flujo de comprobante (WhatsApp). Si está seteado y pasó,
@@ -292,6 +312,7 @@ model Booking {
   court   Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
   user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   payment Payment? @relation(fields: [paymentId], references: [id])
+  attendees ClassAttendee[]
 
   @@unique([courtId, startTime]) // evita doble reserva del mismo inicio de slot
   @@index([clubId, startTime])
@@ -313,6 +334,9 @@ model RecurringBooking {
   customerName  String
   customerPhone String?
   notes         String?
+
+  kind       BookingKind @default(COURT)
+  instructor String?
 
   validFrom  DateTime  @db.Date
   validUntil DateTime? @db.Date // null = sin fecha de fin
@@ -359,4 +383,39 @@ model Subscription {
   updatedAt DateTime @updatedAt
 
   club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+}
+
+// Alumno anotado en una clase grupal (Booking.kind = CLASS con capacity).
+model ClassAttendee {
+  id         String  @id @default(cuid())
+  bookingId  String
+  name       String
+  phone      String?
+  priceCents Int     @default(0)
+
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+}
+
+// Tarifa por hora para una franja horaria (ej. 9 a 12 = $30.000/h). El precio
+// de un turno se calcula sumando los minutos que caen en cada franja.
+// sport = null aplica a todas las canchas; con sport, solo a ese deporte (y
+// tiene prioridad sobre la general).
+model PriceRule {
+  id           String     @id @default(cuid())
+  clubId       String
+  sport        SportType?
+  days         Int[] // 0=domingo ... 6=sábado
+  startMinutes Int
+  endMinutes   Int // exclusivo
+  hourlyCents  Int
+
+  createdAt DateTime @default(now())
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
 }

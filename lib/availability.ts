@@ -122,6 +122,7 @@ export type AgendaSlot = {
   bookingId?: string; // presente solo si arranca acá una reserva cancelable
   recurring?: boolean; // ocupado por un turno fijo
   pending?: boolean; // booking PENDING esperando confirmación de pago
+  kind?: "COURT" | "CLASS"; // qué ocupa el slot (si está ocupado)
   durations: SlotDuration[]; // opciones libres (vacío si no está libre)
 };
 
@@ -137,6 +138,7 @@ type Occupancy = {
   endMinutes: number;
   label: string;
   pending?: boolean;
+  kind?: "COURT" | "CLASS";
 };
 
 /**
@@ -199,6 +201,7 @@ export function computeDaySlots(input: {
     let bookingId: string | undefined;
     let isRecurring = false;
     let isPending = false;
+    let kind: "COURT" | "CLASS" | undefined;
 
     if (free.length === 0) {
       const probeEnd = durs[0].endMinutes; // la duración más corta indica qué lo bloquea
@@ -209,14 +212,24 @@ export function computeDaySlots(input: {
         label = own.label;
         bookingId = own.id;
         isPending = !!own.pending;
+        kind = own.kind;
       } else if (fijoAqui) {
         status = "booked";
         label = fijoAqui.label;
         isRecurring = true;
+        kind = fijoAqui.kind;
       } else if (isClosed(s, probeEnd)) {
         status = "closed";
       } else {
-        status = "booked"; // ocupado por una reserva/fijo que se solapa desde otro inicio
+        // Ocupado por una reserva/fijo que se solapa desde otro inicio: mostrar
+        // qué lo ocupa (sin acciones, que viven en el slot donde arranca).
+        status = "booked";
+        const tapa = bookingOverlap(s, probeEnd) ?? recurringOverlap(s, probeEnd);
+        if (tapa) {
+          label = tapa.label;
+          kind = tapa.kind;
+          isRecurring = !bookingOverlap(s, probeEnd);
+        }
       }
     }
 
@@ -228,6 +241,7 @@ export function computeDaySlots(input: {
       bookingId,
       recurring: isRecurring,
       pending: isPending,
+      kind,
       durations: free,
     });
   }

@@ -10,6 +10,7 @@ import {
   cambiarEstadoSuscripcion,
   cambiarMediosPago,
 } from "../../actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const ROLE_LABEL: Record<string, string> = {
   OWNER: "Dueño",
@@ -72,12 +73,12 @@ export default async function ClubDetailPage({
             <option value="PAST_DUE">Vencida</option>
             <option value="CANCELLED">Cancelada</option>
           </select>
-          <button
-            type="submit"
+          <SubmitButton
+            pendingText="Guardando…"
             className="rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2 text-sm font-semibold text-[#06121f]"
-          >
+            >
             Guardar
-          </button>
+          </SubmitButton>
         </form>
       </section>
 
@@ -107,12 +108,12 @@ export default async function ClubDetailPage({
             />
             WhatsApp (jugador envía comprobante de transferencia)
           </label>
-          <button
-            type="submit"
+          <SubmitButton
+            pendingText="Guardando…"
             className="rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2 text-sm font-semibold text-[#06121f]"
-          >
+            >
             Guardar
-          </button>
+          </SubmitButton>
         </form>
       </section>
 
@@ -135,12 +136,12 @@ export default async function ClubDetailPage({
               <form action={quitarMiembro}>
                 <input type="hidden" name="clubId" value={club.id} />
                 <input type="hidden" name="membershipId" value={m.id} />
-                <button
-                  type="submit"
+                <SubmitButton
+                  pendingText="Quitando…"
                   className="rounded-lg border border-red-500/20 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
-                >
+                  >
                   Quitar
-                </button>
+                </SubmitButton>
               </form>
             </div>
           ))}
@@ -163,12 +164,12 @@ export default async function ClubDetailPage({
             <option value="ADMIN">Admin</option>
             <option value="STAFF">Empleado</option>
           </select>
-          <button
-            type="submit"
+          <SubmitButton
+            pendingText="Agregando…"
             className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10"
-          >
+            >
             Agregar
-          </button>
+          </SubmitButton>
         </form>
       </section>
     </div>

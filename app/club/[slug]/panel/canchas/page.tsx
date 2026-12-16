@@ -3,6 +3,7 @@ import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { ArrowRightIcon, ClockIcon } from "@/components/icons";
 import { crearCancha, borrarCancha, toggleCancha } from "../actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const SPORT_LABEL: Record<string, string> = {
   PADEL: "Padel",
@@ -63,12 +64,12 @@ export default async function CanchasPage({
               Techada
             </label>
           </div>
-          <button
-            type="submit"
+          <SubmitButton
+            pendingText="Guardando…"
             className="mt-4 rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-2.5 text-sm font-semibold text-[#06121f]"
-          >
+            >
             Agregar cancha
-          </button>
+          </SubmitButton>
         </form>
       )}
 
@@ -116,22 +117,22 @@ export default async function CanchasPage({
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="courtId" value={c.id} />
                     <input type="hidden" name="active" value={String(c.active)} />
-                    <button
-                      type="submit"
+                    <SubmitButton
+                      pendingText="Guardando…"
                       className="rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-300 hover:bg-white/5"
-                    >
+                      >
                       {c.active ? "Desactivar" : "Activar"}
-                    </button>
+                    </SubmitButton>
                   </form>
                   <form action={borrarCancha}>
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="courtId" value={c.id} />
-                    <button
-                      type="submit"
+                    <SubmitButton
+                      pendingText="Borrando…"
                       className="rounded-lg border border-red-500/20 px-3 py-2 text-sm text-red-300 hover:bg-red-500/10"
-                    >
+                      >
                       Borrar
-                    </button>
+                    </SubmitButton>
                   </form>
                 </>
               )}

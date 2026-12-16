@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { utcToLocalMinutes } from "@/lib/availability";
 import { minutesToTime, formatCents } from "@/lib/slots";
 import { editarReserva, agregarAlumno, quitarAlumno } from "../../../actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const fmtFecha = (d: Date, tz: string) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -169,12 +170,12 @@ export default async function EditarReservaPage({
           >
             Cancelar
           </Link>
-          <button
-            type="submit"
+          <SubmitButton
+            pendingText="Guardando…"
             className="rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-2.5 text-sm font-semibold text-[#06121f]"
-          >
+            >
             Guardar
-          </button>
+          </SubmitButton>
         </div>
       </form>
 
@@ -206,12 +207,12 @@ export default async function EditarReservaPage({
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="bookingId" value={bookingId} />
                     <input type="hidden" name="id" value={a.id} />
-                    <button
-                      type="submit"
+                    <SubmitButton
+                      pendingText="Quitando…"
                       className="rounded-md border border-red-500/20 px-2 py-1 text-[11px] text-red-300 hover:bg-red-500/10"
-                    >
+                      >
                       Quitar
-                    </button>
+                    </SubmitButton>
                   </form>
                 </span>
               </div>
@@ -238,12 +239,12 @@ export default async function EditarReservaPage({
                 className={inputClass}
                 aria-label="Precio que paga ($)"
               />
-              <button
-                type="submit"
+              <SubmitButton
+                pendingText="Anotando…"
                 className="col-span-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/5"
-              >
+                >
                 Anotar alumno
-              </button>
+              </SubmitButton>
             </form>
           ) : (
             <p className="mt-4 text-xs text-amber-200">Clase completa.</p>

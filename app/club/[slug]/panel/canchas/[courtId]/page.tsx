@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { DAYS, minutesToTime, generateSlots, formatCents } from "@/lib/slots";
 import { ArrowRightIcon } from "@/components/icons";
 import { agregarHorario, borrarHorario } from "../../actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 // Días en orden Lun..Dom para la UI (los valores son 0=Dom..6=Sáb).
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -162,12 +163,12 @@ export default async function HorariosPage({
                             <input type="hidden" name="slug" value={slug} />
                             <input type="hidden" name="courtId" value={court.id} />
                             <input type="hidden" name="id" value={a.id} />
-                            <button
-                              type="submit"
+                            <SubmitButton
+                              pendingText="Borrando…"
                               className="rounded-lg border border-red-500/20 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
-                            >
+                              >
                               Borrar
-                            </button>
+                            </SubmitButton>
                           </form>
                         )}
                       </div>

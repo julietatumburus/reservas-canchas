@@ -2,6 +2,7 @@ import { Logo } from "@/components/logo";
 import { PanelNav } from "@/components/panel/nav";
 import { requireClubAccess } from "@/lib/club";
 import { signOut } from "@/lib/auth";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const ROLE_LABEL: Record<string, string> = {
   OWNER: "Dueño",
@@ -43,12 +44,12 @@ export default async function PanelLayout({
               {user.email}
             </span>
             <form action={cerrarSesion}>
-              <button
-                type="submit"
+              <SubmitButton
+                pendingText="Saliendo…"
                 className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/5"
-              >
+                >
                 Salir
-              </button>
+              </SubmitButton>
             </form>
           </div>
         </div>

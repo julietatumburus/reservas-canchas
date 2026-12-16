@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/slots";
 import { ArrowRightIcon, CalendarIcon, ClockIcon } from "@/components/icons";
 import { cancelarMiTurno } from "./actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 function fmtFecha(d: Date, tz: string) {
   return new Intl.DateTimeFormat("es-AR", {
@@ -60,12 +61,12 @@ export default async function MisTurnosPage() {
               {session.user.email}
             </span>
             <form action={cerrarSesion}>
-              <button
-                type="submit"
+              <SubmitButton
+                pendingText="Saliendo…"
                 className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/5"
-              >
+                >
                 Salir
-              </button>
+              </SubmitButton>
             </form>
           </div>
         </div>
@@ -176,12 +177,12 @@ function BookingCard({
           {canCancel && (
             <form action={cancelarMiTurno}>
               <input type="hidden" name="id" value={booking.id} />
-              <button
-                type="submit"
+              <SubmitButton
+                pendingText="Cancelando…"
                 className="rounded-lg border border-red-500/25 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
-              >
+                >
                 Cancelar
-              </button>
+              </SubmitButton>
             </form>
           )}
         </div>

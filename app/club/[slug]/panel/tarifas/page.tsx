@@ -4,6 +4,7 @@ import { DAYS, minutesToTime, formatCents } from "@/lib/slots";
 import { priceForSlot } from "@/lib/pricing";
 import { TarifaForm } from "@/components/panel/tarifa-form";
 import { crearTarifa, borrarTarifa } from "../actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const SPORT_LABEL: Record<string, string> = {
@@ -93,12 +94,12 @@ export default async function TarifasPage({ params }: { params: Promise<{ slug: 
                 <form action={borrarTarifa}>
                   <input type="hidden" name="slug" value={slug} />
                   <input type="hidden" name="id" value={r.id} />
-                  <button
-                    type="submit"
+                  <SubmitButton
+                    pendingText="Borrando…"
                     className="rounded-lg border border-red-500/20 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
-                  >
+                    >
                     Borrar
-                  </button>
+                  </SubmitButton>
                 </form>
               )}
             </div>

@@ -3,6 +3,7 @@ import { AuthError } from "next-auth";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { signIn, auth, devLoginEnabled } from "@/lib/auth";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 export default async function IngresarPage({
   searchParams,
@@ -90,12 +91,12 @@ export default async function IngresarPage({
                   className="w-full rounded-xl border border-white/15 bg-surface px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-brand-400 focus:outline-none"
                 />
               </div>
-              <button
-                type="submit"
+              <SubmitButton
+                pendingText="Entrando…"
                 className="w-full rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-3 text-sm font-semibold text-[#06121f] transition-transform hover:scale-[1.01]"
-              >
+                >
                 Entrar
-              </button>
+              </SubmitButton>
             </form>
           )}
 

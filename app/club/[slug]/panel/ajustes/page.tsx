@@ -1,6 +1,7 @@
 import { requireClubAccess } from "@/lib/club";
 import { actualizarAjustes, desconectarMercadoPago } from "../actions";
 import { mpOAuthConfigured, mpTestToken } from "@/lib/mercadopago";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const MP_MSG: Record<string, { ok: boolean; text: string }> = {
   ok: { ok: true, text: "¡Listo! Tu cuenta de MercadoPago quedó conectada." },
@@ -76,12 +77,12 @@ export default async function AjustesPage({
               {canEdit && (
                 <form action={desconectarMercadoPago}>
                   <input type="hidden" name="slug" value={slug} />
-                  <button
-                    type="submit"
+                  <SubmitButton
+                    pendingText="Desconectando…"
                     className="rounded-lg border border-red-500/20 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
-                  >
+                    >
                     Desconectar
-                  </button>
+                  </SubmitButton>
                 </form>
               )}
             </div>
@@ -266,12 +267,12 @@ export default async function AjustesPage({
         )}
 
         {canEdit && (
-          <button
-            type="submit"
+          <SubmitButton
+            pendingText="Guardando…"
             className="rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-2.5 text-sm font-semibold text-[#06121f]"
-          >
+            >
             Guardar
-          </button>
+          </SubmitButton>
         )}
       </form>
     </div>

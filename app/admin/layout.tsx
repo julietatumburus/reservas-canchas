@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { requireSuperadmin, signOut } from "@/lib/auth";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 export default async function AdminLayout({
   children,
@@ -35,12 +36,12 @@ export default async function AdminLayout({
               Clubes
             </Link>
             <form action={cerrarSesion}>
-              <button
-                type="submit"
+              <SubmitButton
+                pendingText="Saliendo…"
                 className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/5"
-              >
+                >
                 Salir
-              </button>
+              </SubmitButton>
             </form>
           </div>
         </div>

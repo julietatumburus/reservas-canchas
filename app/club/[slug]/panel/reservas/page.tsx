@@ -9,6 +9,7 @@ import {
   cancelarReserva,
   confirmarPagoReserva,
 } from "../actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const fmtFecha = (dateStr: string) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -84,12 +85,12 @@ export default async function ReservasPage({
             defaultValue={dateStr}
             className="rounded-lg border border-white/15 bg-surface px-3 py-2 text-sm text-white focus:border-brand-400 focus:outline-none"
           />
-          <button
-            type="submit"
+          <SubmitButton
+            pendingText="Cargando…"
             className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/5"
-          >
+            >
             Ir
-          </button>
+          </SubmitButton>
         </form>
       </div>
 

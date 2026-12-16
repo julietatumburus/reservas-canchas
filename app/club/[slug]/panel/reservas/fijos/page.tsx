@@ -5,6 +5,7 @@ import { DAYS, minutesToTime, formatCents } from "@/lib/slots";
 import { todayInTz, dateOnlyUtc } from "@/lib/availability";
 import { TurnoFijoForm } from "@/components/panel/turno-fijo-form";
 import { crearTurnoFijo, borrarTurnoFijo } from "../../actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const fmtFecha = (d: Date) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -108,12 +109,12 @@ export default async function TurnosFijosPage({
                 <form action={borrarTurnoFijo}>
                   <input type="hidden" name="slug" value={slug} />
                   <input type="hidden" name="id" value={f.id} />
-                  <button
-                    type="submit"
+                  <SubmitButton
+                    pendingText="Dando de baja…"
                     className="rounded-lg border border-red-500/20 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
-                  >
+                    >
                     Dar de baja
-                  </button>
+                  </SubmitButton>
                 </form>
               )}
             </div>

@@ -2,6 +2,7 @@ import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { minutesToTime } from "@/lib/slots";
 import { agregarCierre, borrarCierre } from "../actions";
+import { SubmitButton } from "@/components/ui/submit-button";
 
 const fmtFecha = (d: Date) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -81,12 +82,12 @@ export default async function CierresPage({
             <input type="hidden" name="date" value={todayStr} />
             <input type="hidden" name="courtId" value="all" />
             <input type="hidden" name="modo" value="dia" />
-            <button
-              type="submit"
+            <SubmitButton
+              pendingText="Guardando…"
               className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-200 hover:bg-red-500/15"
-            >
+              >
               Cerrar hoy (todas las canchas)
-            </button>
+            </SubmitButton>
           </form>
 
           <form
@@ -143,12 +144,12 @@ export default async function CierresPage({
               </label>
             </div>
 
-            <button
-              type="submit"
+            <SubmitButton
+              pendingText="Guardando…"
               className="rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-2.5 text-sm font-semibold text-[#06121f]"
-            >
+              >
               Agregar cierre
-            </button>
+            </SubmitButton>
           </form>
         </>
       )}
@@ -185,12 +186,12 @@ export default async function CierresPage({
                 <form action={borrarCierre}>
                   <input type="hidden" name="slug" value={slug} />
                   <input type="hidden" name="ids" value={g.ids.join(",")} />
-                  <button
-                    type="submit"
+                  <SubmitButton
+                    pendingText="Guardando…"
                     className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/5"
-                  >
+                    >
                     Reabrir
-                  </button>
+                  </SubmitButton>
                 </form>
               )}
             </div>

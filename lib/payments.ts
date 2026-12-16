@@ -9,7 +9,10 @@ type ClubDepositCfg = {
 /** Calcula el monto de la seña según la config del club. */
 export function computeDeposit(priceCents: number, club: ClubDepositCfg): number {
   if (club.depositMode === "FIXED") {
-    return Math.min(Math.max(0, club.depositAmountCents), priceCents);
+    const fixed = Math.max(0, club.depositAmountCents);
+    // Nunca más que el turno, salvo que el turno no tenga precio cargado:
+    // ahí se cobra la seña fija igual (si no, la seña daría $0).
+    return priceCents > 0 ? Math.min(fixed, priceCents) : fixed;
   }
   if (club.depositMode === "PERCENT") {
     const pct = Math.max(0, Math.min(100, club.depositPercent));

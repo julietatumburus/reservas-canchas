@@ -44,7 +44,7 @@ export async function solicitarInformacion(_prev: ContactState, fd: FormData): P
   });
   const armarResumen = () =>
     [
-      `Hola! Soy ${name}, del club ${club}${city ? ` (${city})` : ""}.`,
+      `Hola! Quiero saber más de MiCancha 🎾 Soy ${name}, del club ${club}${city ? ` (${city})` : ""}.`,
       courts ? `Tenemos ${courts} cancha(s).` : "",
       message ? `\n${message}` : "",
       `\nMi contacto: ${phone} · ${email}`,

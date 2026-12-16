@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { solicitarInformacion } from "@/app/(marketing)/contacto/actions";
-import { waLink, mailLink, type ContactInfo } from "@/lib/contact";
+import { waLink, mailLink, SALUDO_WHATSAPP, type ContactInfo } from "@/lib/contact";
 
 const input =
   "w-full rounded-xl border border-white/15 bg-surface px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-brand-400 focus:outline-none";
@@ -19,14 +19,29 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 export function ContactForm({ contact }: { contact?: ContactInfo }) {
   const [state, action, pending] = useActionState(solicitarInformacion, {});
 
+  // Enviado: lo llevamos directo a nuestro WhatsApp con la consulta ya escrita.
+  const waUrl =
+    state.ok && contact?.whatsapp
+      ? waLink(contact.whatsapp, state.resumen ?? SALUDO_WHATSAPP)
+      : null;
+  useEffect(() => {
+    if (!waUrl) return;
+    const t = setTimeout(() => {
+      window.location.href = waUrl;
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [waUrl]);
+
   if (state.ok) {
-    const texto = state.resumen ?? "Hola! Quiero info de MiCancha para mi club.";
+    const texto = state.resumen ?? SALUDO_WHATSAPP;
     return (
       <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-center">
         <p className="text-lg font-semibold text-white">¡Gracias! 🎾</p>
         <p className="mt-2 text-sm text-slate-300">
-          Recibimos tu consulta y te vamos a contactar a la brevedad.
-          {(contact?.whatsapp || contact?.email) && " Si querés, seguimos la charla ahora:"}
+          Recibimos tu consulta.{" "}
+          {waUrl
+            ? "Te estamos llevando a WhatsApp para seguir la charla…"
+            : "Te vamos a contactar a la brevedad."}
         </p>
         {(contact?.whatsapp || contact?.email) && (
           <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
@@ -102,7 +117,7 @@ export function ContactForm({ contact }: { contact?: ContactInfo }) {
         {pending && (
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
         )}
-        {pending ? "Enviando…" : "Solicitar información"}
+        {pending ? "Enviando…" : contact?.whatsapp ? "Enviar por WhatsApp" : "Solicitar información"}
       </button>
     </form>
   );

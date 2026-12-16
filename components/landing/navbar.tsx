@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { whatsappUrl } from "@/lib/contact";
 import { MenuIcon, CloseIcon } from "@/components/icons";
 
 const links = [
@@ -39,12 +40,14 @@ export function Navbar() {
           >
             Ingresar
           </Link>
-          <Link
-            href="/contacto"
+          <a
+            href={whatsappUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
             className="rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/20 transition-transform hover:scale-[1.03]"
           >
             Solicitar información
-          </Link>
+          </a>
         </div>
 
         <button
@@ -77,12 +80,14 @@ export function Navbar() {
               >
                 Ingresar
               </Link>
-              <Link
-                href="/contacto"
+              <a
+                href={whatsappUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
                 className="rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2.5 text-center text-sm font-semibold text-[#06121f]"
               >
                 Solicitar información
-              </Link>
+              </a>
             </div>
           </div>
         </div>

@@ -7,7 +7,8 @@
 export type ContactInfo = { whatsapp: string | null; email: string | null };
 
 export function contactInfo(): ContactInfo {
-  const wa = (process.env.CONTACT_WHATSAPP ?? "").replace(/\D/g, "");
+  // Por defecto, el WhatsApp de MiCancha (se puede pisar con CONTACT_WHATSAPP).
+  const wa = (process.env.CONTACT_WHATSAPP || "5493815791046").replace(/\D/g, "");
   const email = (process.env.CONTACT_EMAIL ?? "").trim();
   return {
     whatsapp: wa.length >= 8 ? wa : null,
@@ -21,4 +22,13 @@ export function waLink(number: string, text: string): string {
 
 export function mailLink(email: string, subject: string, body: string): string {
   return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** Mensaje con el que se abre el WhatsApp desde la landing. */
+export const SALUDO_WHATSAPP = "Hola! Quiero saber más de MiCancha 🎾";
+
+/** Link directo a nuestro WhatsApp con el saludo ya escrito. */
+export function whatsappUrl(text: string = SALUDO_WHATSAPP): string {
+  const { whatsapp } = contactInfo();
+  return whatsapp ? waLink(whatsapp, text) : "/contacto";
 }

@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { Navbar } from "@/components/landing/navbar";
 import { Footer } from "@/components/landing/footer";
 import { CourtBackground } from "@/components/landing/court-bg";
 import { Ball } from "@/components/ball";
 import { ContactForm, WhatsappIcon } from "@/components/landing/contact-form";
-import { contactInfo, waLink, mailLink } from "@/lib/contact";
+import { contactInfo, waLink, mailLink, whatsappUrl, SALUDO_WHATSAPP } from "@/lib/contact";
 import {
   ArrowRightIcon,
   BallIcon,
@@ -66,13 +65,15 @@ function Hero() {
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/contacto"
+            <a
+              href={whatsappUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-6 py-3 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/25 transition-transform hover:scale-[1.03]"
             >
               Solicitar información
               <ArrowRightIcon width={18} height={18} />
-            </Link>
+            </a>
             <a
               href="#como-funciona"
               className="inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
@@ -367,13 +368,15 @@ function ForClubs() {
               Tus jugadores reservan solos, vos cobrás por adelantado y tenés
               todo controlado desde un panel. Te ayudamos a ponerlo en marcha.
             </p>
-            <Link
-              href="/contacto"
+            <a
+              href={whatsappUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
               className="mt-7 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-6 py-3 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/20 transition-transform hover:scale-[1.03]"
             >
               Quiero sumar mi club
               <ArrowRightIcon width={18} height={18} />
-            </Link>
+            </a>
           </div>
 
           <ul className="space-y-3.5">
@@ -398,7 +401,7 @@ function ForClubs() {
 
 function Contacto() {
   const contact = contactInfo();
-  const saludo = "Hola! Quiero info de MiCancha para mi club.";
+  const saludo = SALUDO_WHATSAPP;
   return (
     <Section
       id="contacto"
@@ -477,7 +480,9 @@ function FinalCta() {
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <a
-            href="#contacto"
+            href={whatsappUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-7 py-3 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/25 transition-transform hover:scale-[1.03]"
           >
             Solicitar información

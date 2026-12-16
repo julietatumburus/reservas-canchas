@@ -12,12 +12,15 @@ import { emailLayout, details, p, esc, appUrl } from "@/lib/email-template";
 
 type Mail = { to: string | string[]; subject: string; html: string; replyTo?: string };
 
-export async function sendEmail(mail: Mail): Promise<boolean> {
+export type SendResult = { ok: boolean; status?: number; error?: string; id?: string };
+
+/** Igual que sendEmail pero devuelve el detalle (para diagnóstico). */
+export async function sendEmailDetailed(mail: Mail): Promise<SendResult> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!key || !from) {
     console.info("[email] sin RESEND_API_KEY/EMAIL_FROM, no se envía:", mail.subject);
-    return false;
+    return { ok: false, error: `Falta ${!key ? "RESEND_API_KEY" : "EMAIL_FROM"} en el servidor.` };
   }
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -31,15 +34,28 @@ export async function sendEmail(mail: Mail): Promise<boolean> {
         ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
       }),
     });
+    const text = await res.text();
     if (!res.ok) {
-      console.error("[email] Resend", res.status, await res.text());
-      return false;
+      console.error("[email] Resend", res.status, text);
+      let msg = text;
+      try {
+        msg = (JSON.parse(text) as { message?: string }).message ?? text;
+      } catch {}
+      return { ok: false, status: res.status, error: msg.slice(0, 300) };
     }
-    return true;
+    let id: string | undefined;
+    try {
+      id = (JSON.parse(text) as { id?: string }).id;
+    } catch {}
+    return { ok: true, status: res.status, id };
   } catch (e) {
     console.error("[email] error enviando", e);
-    return false;
+    return { ok: false, error: e instanceof Error ? e.message : "Error de red" };
   }
+}
+
+export async function sendEmail(mail: Mail): Promise<boolean> {
+  return (await sendEmailDetailed(mail)).ok;
 }
 
 /**

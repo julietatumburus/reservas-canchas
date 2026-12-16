@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ROOT_DOMAIN } from "@/lib/env";
 import { crearClubAdmin } from "./actions";
+import { MailTest } from "@/components/admin/mail-test";
 
 const ERRORS: Record<string, string> = {
   nombre: "Poné un nombre válido para el club.",
@@ -43,6 +44,17 @@ export default async function AdminClubsPage({
       <p className="mt-1 text-sm text-slate-400">
         {clubs.length} club(es) en la plataforma.
       </p>
+
+      <div className="mt-6">
+        <MailTest
+          keyInfo={
+            process.env.RESEND_API_KEY
+              ? `cargada (${process.env.RESEND_API_KEY.slice(0, 3)}…, ${process.env.RESEND_API_KEY.length} caracteres)`
+              : "FALTA"
+          }
+          from={process.env.EMAIL_FROM || "FALTA"}
+        />
+      </div>
 
       <details
         open={!!error || clubs.length === 0}

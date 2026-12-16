@@ -188,3 +188,26 @@ export async function marcarConsulta(formData: FormData) {
   await prisma.contactRequest.updateMany({ where: { id }, data: { handled: !handled } });
   revalidatePath("/admin/consultas");
 }
+
+// ---- Diagnóstico de mails (Resend) ----------------------------------------
+
+export type MailTestState = { ok?: boolean; msg?: string };
+
+export async function probarMail(): Promise<MailTestState> {
+  const me = await requireSuperadmin();
+  const { sendEmailDetailed } = await import("@/lib/email");
+  const { emailLayout, p } = await import("@/lib/email-template");
+  if (!me.email) return { ok: false, msg: "Tu usuario no tiene email." };
+  const r = await sendEmailDetailed({
+    to: me.email,
+    subject: "Prueba de mail de MiCancha ✅",
+    html: emailLayout({
+      preheader: "Si ves esto, los mails funcionan.",
+      eyebrow: "Diagnóstico",
+      title: "¡Los mails funcionan!",
+      body: p("Este es un mail de prueba enviado desde el panel de superadmin."),
+    }),
+  });
+  if (r.ok) return { ok: true, msg: `Resend lo aceptó (id ${r.id ?? "?"}). Revisá tu bandeja (y spam).` };
+  return { ok: false, msg: `${r.status ? `Resend respondió ${r.status}: ` : ""}${r.error}` };
+}

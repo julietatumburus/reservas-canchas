@@ -29,6 +29,7 @@ export function BookingGrid({
   slotsByCourt,
   crearAction,
   deposit,
+  minStartMinutes = -1,
 }: {
   slug: string;
   date: string;
@@ -38,85 +39,210 @@ export function BookingGrid({
   courts: Court[];
   slotsByCourt: Record<string, AgendaSlot[]>;
   crearAction: (fd: FormData) => Promise<ReservaResult>;
+  /** Hoy: los turnos que ya empezaron no se ofrecen. */
+  minStartMinutes?: number;
 }) {
   const loginHref = `/ingresar?callbackUrl=${encodeURIComponent(`${clubBaseUrl}?date=${date}`)}`;
-  const [sel, setSel] = useState<{ court: Court; slot: AgendaSlot } | null>(null);
 
-  const sinTurnos = courts.every((c) => (slotsByCourt[c.id] ?? []).length === 0);
-  if (sinTurnos) {
+  // Duraciones que existen ese día (60 / 90 / 120…).
+  const allDurations = [
+    ...new Set(
+      courts.flatMap((c) =>
+        (slotsByCourt[c.id] ?? []).flatMap((s) =>
+          s.status === "free" ? s.durations.map((d) => d.slotMinutes) : [],
+        ),
+      ),
+    ),
+  ].sort((a, b) => a - b);
+  const [durPick, setDurPick] = useState<number | null>(null);
+  const duracion =
+    durPick && allDurations.includes(durPick)
+      ? durPick
+      : allDurations.includes(90)
+        ? 90
+        : (allDurations[0] ?? 60);
+
+  // Horario -> canchas libres para esa duración.
+  type Opcion = { court: Court; slot: AgendaSlot; priceCents: number };
+  const porHora = new Map<number, { start: string; opciones: Opcion[] }>();
+  for (const court of courts) {
+    for (const slot of slotsByCourt[court.id] ?? []) {
+      if (slot.startMinutes <= minStartMinutes) continue;
+      const entry = porHora.get(slot.startMinutes) ?? { start: slot.start, opciones: [] };
+      const d = slot.status === "free" ? slot.durations.find((x) => x.slotMinutes === duracion) : undefined;
+      if (d) entry.opciones.push({ court, slot, priceCents: d.priceCents });
+      porHora.set(slot.startMinutes, entry);
+    }
+  }
+  const horas = [...porHora.entries()].sort((a, b) => a[0] - b[0]);
+
+  const [hora, setHora] = useState<number | null>(null);
+  const [sel, setSel] = useState<{ court: Court; slot: AgendaSlot } | null>(null);
+  const elegida = hora !== null ? porHora.get(hora) : undefined;
+
+  if (horas.every(([, h]) => h.opciones.length === 0) && allDurations.length === 0) {
     return (
       <p className="mt-8 rounded-2xl border border-dashed border-white/10 bg-surface/30 px-5 py-10 text-center text-sm text-slate-400">
-        No hay turnos disponibles este día.
+        No hay turnos libres este día. Probá con otra fecha.
       </p>
     );
   }
 
+  const minPrecio = (ops: Opcion[]) => Math.min(...ops.map((o) => o.priceCents));
+  const durLabel = (m: number) => (m === 60 ? "1 hora" : m === 90 ? "1 h 30" : m === 120 ? "2 horas" : `${m}′`);
+
   return (
     <>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {courts.map((court) => {
-          const slots = slotsByCourt[court.id] ?? [];
-          if (slots.length === 0) return null;
-          return (
-            <div
-              key={court.id}
-              className="rounded-2xl border border-white/8 bg-surface/50 p-4"
-            >
-              <p className="font-semibold text-white">{court.name}</p>
-              <p className="mb-3 text-xs text-slate-400">
-                {SPORT_LABEL[court.sport] ?? court.sport}
-              </p>
-              <div className="space-y-1.5">
-                {slots.map((slot) => {
-                  if (slot.status !== "free") {
-                    return (
-                      <div
-                        key={slot.start}
-                        className="flex items-center justify-between rounded-xl border border-white/8 bg-white/[0.02] px-3 py-2 text-xs text-slate-500"
-                      >
-                        <span>{slot.start}</span>
-                        <span>{slot.status === "closed" ? "Cerrado" : "Ocupado"}</span>
-                      </div>
-                    );
-                  }
-                  const inner = (
-                    <>
-                      <span className="font-medium text-white">{slot.start}</span>
-                      <span className="mt-1 flex flex-wrap gap-1">
-                        {slot.durations.map((d) => (
-                          <span
-                            key={d.slotMinutes}
-                            className="rounded-md bg-white/5 px-1.5 py-0.5 text-[11px] text-slate-300"
-                          >
-                            {d.slotMinutes}′
-                            {d.priceCents > 0 ? ` · ${formatCents(d.priceCents)}` : ""}
-                          </span>
-                        ))}
-                      </span>
-                    </>
-                  );
-                  const cls =
-                    "block w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-left text-xs text-slate-200 transition-colors hover:border-brand-400/40 hover:bg-brand-500/10";
-                  return isLoggedIn ? (
-                    <button
-                      key={slot.start}
-                      type="button"
-                      onClick={() => setSel({ court, slot })}
-                      className={cls}
-                    >
-                      {inner}
-                    </button>
-                  ) : (
-                    <a key={slot.start} href={loginHref} className={cls}>
-                      {inner}
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
+      {/* Paso 2: cuánto querés jugar */}
+      {allDurations.length > 1 && (
+        <div className="mt-6">
+          <p className="text-sm font-semibold text-white">¿Cuánto querés jugar?</p>
+          <div className="mt-2 grid grid-cols-3 gap-2 sm:max-w-md">
+            {allDurations.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setDurPick(m);
+                  setHora(null);
+                }}
+                className={[
+                  "rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors",
+                  m === duracion
+                    ? "border-accent-400 bg-accent-400/15 text-white"
+                    : "border-white/12 bg-surface/50 text-slate-300 hover:bg-white/5",
+                ].join(" ")}
+              >
+                {durLabel(m)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Paso 3: horario */}
+      <div className="mt-6">
+        <p className="text-sm font-semibold text-white">Elegí el horario</p>
+        <p className="text-xs text-slate-400">Tocá un horario para ver las canchas libres.</p>
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+          {horas.map(([min, h]) => {
+            const libres = h.opciones.length;
+            if (libres === 0) {
+              return (
+                <div
+                  key={min}
+                  className="rounded-2xl border border-white/5 bg-white/[0.015] px-3 py-3.5 text-center"
+                >
+                  <p className="text-2xl font-bold tabular-nums text-slate-600 line-through decoration-1">
+                    {h.start}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600">Completo</p>
+                </div>
+              );
+            }
+            const precio = minPrecio(h.opciones);
+            return (
+              <button
+                key={min}
+                type="button"
+                onClick={() => setHora(min)}
+                className="rounded-2xl border border-brand-400/25 bg-brand-500/[0.07] px-3 py-3.5 text-center transition-all hover:border-accent-400/60 hover:bg-brand-500/15 active:scale-[0.98]"
+              >
+                <p className="text-2xl font-bold tabular-nums text-white">{h.start}</p>
+                <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-slate-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent-400" />
+                  {libres} {libres === 1 ? "cancha" : "canchas"}
+                </p>
+                {precio > 0 && (
+                  <p className="mt-0.5 text-[11px] tabular-nums text-slate-400">
+                    {h.opciones.some((o) => o.priceCents !== precio) ? "desde " : ""}
+                    {formatCents(precio)}
+                  </p>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {horas.length === 0 && (
+          <p className="mt-3 rounded-2xl border border-dashed border-white/10 px-5 py-8 text-center text-sm text-slate-400">
+            No quedan horarios para hoy. Probá con otro día.
+          </p>
+        )}
       </div>
+
+      {/* Canchas libres del horario elegido */}
+      {elegida && hora !== null && (
+        <div
+          className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 sm:items-center sm:p-4"
+          onClick={() => setHora(null)}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-bg-soft p-5 pb-8 shadow-2xl sm:rounded-3xl sm:pb-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
+            <p className="text-xs uppercase tracking-wider text-slate-400">Canchas libres</p>
+            <p className="text-xl font-bold text-white">
+              {elegida.start} · {durLabel(duracion)}
+            </p>
+            <div className="mt-4 space-y-2">
+              {elegida.opciones.map((o) => {
+                const content = (
+                  <>
+                    <span>
+                      <span className="block font-semibold text-white">{o.court.name}</span>
+                      <span className="block text-xs text-slate-400">
+                        {SPORT_LABEL[o.court.sport] ?? o.court.sport}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-3">
+                      {o.priceCents > 0 && (
+                        <span className="font-semibold tabular-nums text-accent-300">
+                          {formatCents(o.priceCents)}
+                        </span>
+                      )}
+                      <span className="rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-3 py-1.5 text-xs font-bold text-[#06121f]">
+                        Reservar
+                      </span>
+                    </span>
+                  </>
+                );
+                const cls =
+                  "flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-surface/60 px-4 py-3.5 text-left transition-colors hover:border-accent-400/50";
+                return isLoggedIn ? (
+                  <button
+                    key={o.court.id}
+                    type="button"
+                    onClick={() => {
+                      setSel({ court: o.court, slot: o.slot });
+                      setHora(null);
+                    }}
+                    className={cls}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <a key={o.court.id} href={loginHref} className={cls}>
+                    {content}
+                  </a>
+                );
+              })}
+            </div>
+            {!isLoggedIn && (
+              <p className="mt-3 text-center text-xs text-slate-400">
+                Para reservar te pedimos que ingreses (es gratis y rápido).
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setHora(null)}
+              className="mt-4 w-full rounded-xl border border-white/15 px-4 py-2.5 text-sm text-slate-200 hover:bg-white/5"
+            >
+              Volver
+            </button>
+          </div>
+        </div>
+      )}
 
       {sel && (
         <ConfirmarModal
@@ -124,6 +250,7 @@ export function BookingGrid({
           date={date}
           court={sel.court}
           slot={sel.slot}
+          initialMinutes={duracion}
           crearAction={crearAction}
           deposit={deposit}
           onClose={() => setSel(null)}
@@ -141,8 +268,10 @@ function ConfirmarModal({
   crearAction,
   onClose,
   deposit,
+  initialMinutes,
 }: {
   deposit: ClubDepositCfg;
+  initialMinutes?: number;
   slug: string;
   date: string;
   court: Court;
@@ -156,7 +285,9 @@ function ConfirmarModal({
     null,
   );
   const [pending, start] = useTransition();
-  const [durIdx, setDurIdx] = useState(0);
+  const [durIdx, setDurIdx] = useState(() =>
+    Math.max(0, slot.durations.findIndex((d) => d.slotMinutes === initialMinutes)),
+  );
   const dur = slot.durations[durIdx];
   const senia = computeDeposit(dur.priceCents, deposit);
 

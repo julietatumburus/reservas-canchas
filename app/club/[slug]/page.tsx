@@ -11,6 +11,7 @@ import {
   isValidDateStr,
   shiftDate,
   todayInTz,
+  utcToLocalMinutes,
 } from "@/lib/availability";
 import { loadDaySlots } from "@/lib/booking";
 import { crearReservaJugador } from "./actions";
@@ -86,10 +87,19 @@ export default async function ClubPage({
     }));
   }
 
-  const prev = shiftDate(dateStr, -1);
-  const next = shiftDate(dateStr, 1);
-  const canPrev = dateStr > today;
-  const canNext = dateStr < maxDate;
+  // Tira de días: hoy … hasta la anticipación máxima (tope 21).
+  const dias: string[] = [];
+  for (let d = today; d <= maxDate && dias.length < 21; d = shiftDate(d, 1)) dias.push(d);
+  const diaLabel = (d: string) => {
+    if (d === today) return { top: "Hoy", num: dateOnlyUtc(d).getUTCDate() };
+    if (d === shiftDate(today, 1)) return { top: "Mañana", num: dateOnlyUtc(d).getUTCDate() };
+    const wd = new Intl.DateTimeFormat("es-AR", { weekday: "short", timeZone: "UTC" })
+      .format(dateOnlyUtc(d))
+      .replace(".", "");
+    return { top: wd.charAt(0).toUpperCase() + wd.slice(1), num: dateOnlyUtc(d).getUTCDate() };
+  };
+  const minStartMinutes =
+    dateStr === today ? utcToLocalMinutes(new Date(), club.timezone) : -1;
 
   return (
     <div className="bg-grid flex min-h-screen flex-col">
@@ -125,7 +135,7 @@ export default async function ClubPage({
           {club.name}
         </h1>
         <p className="mt-1 text-sm text-slate-400">
-          Reservá tu turno. Elegí el día y tocá un horario disponible.
+          Reservá tu cancha en 3 pasos: día, duración y horario.
         </p>
 
         {!isLoggedIn && (
@@ -167,34 +177,33 @@ export default async function ClubPage({
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          {canPrev ? (
-            <Link
-              href={`/club/${slug}?date=${prev}${sportQs}`}
-              className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/5"
-            >
-              ← Anterior
-            </Link>
-          ) : (
-            <span className="rounded-lg border border-white/8 px-3 py-2 text-sm text-slate-600">
-              ← Anterior
-            </span>
-          )}
-          <span className="rounded-lg bg-white/5 px-3 py-2 text-sm capitalize text-white">
-            {fmtFecha(dateStr)}
-          </span>
-          {canNext ? (
-            <Link
-              href={`/club/${slug}?date=${next}${sportQs}`}
-              className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/5"
-            >
-              Siguiente →
-            </Link>
-          ) : (
-            <span className="rounded-lg border border-white/8 px-3 py-2 text-sm text-slate-600">
-              Siguiente →
-            </span>
-          )}
+        {/* Paso 1: día */}
+        <div className="mt-6">
+          <p className="text-sm font-semibold text-white">
+            Elegí el día <span className="font-normal capitalize text-slate-400">· {fmtFecha(dateStr)}</span>
+          </p>
+          <div className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-2 [scrollbar-width:none]">
+            {dias.map((d) => {
+              const l = diaLabel(d);
+              const activo = d === dateStr;
+              return (
+                <Link
+                  key={d}
+                  href={`/club/${slug}?date=${d}${sportQs}`}
+                  scroll={false}
+                  className={[
+                    "flex w-16 shrink-0 flex-col items-center rounded-2xl border py-2.5 transition-colors",
+                    activo
+                      ? "border-accent-400 bg-accent-400/15 text-white"
+                      : "border-white/10 bg-surface/50 text-slate-300 hover:bg-white/5",
+                  ].join(" ")}
+                >
+                  <span className="text-[11px] font-medium">{l.top}</span>
+                  <span className="text-xl font-bold tabular-nums">{l.num}</span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
 
         {courts.length === 0 ? (
@@ -210,6 +219,7 @@ export default async function ClubPage({
             courts={filteredCourts}
             slotsByCourt={publicSlots}
             crearAction={crearReservaJugador}
+            minStartMinutes={minStartMinutes}
             deposit={{
               depositMode: club.depositMode,
               depositAmountCents: club.depositAmountCents,

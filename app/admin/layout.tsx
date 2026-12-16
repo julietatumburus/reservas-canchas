@@ -35,6 +35,12 @@ export default async function AdminLayout({
             >
               Clubes
             </Link>
+            <Link
+              href="/admin/consultas"
+              className="text-sm font-medium text-slate-200 hover:text-white"
+            >
+              Consultas
+            </Link>
             <form action={cerrarSesion}>
               <SubmitButton
                 pendingText="Saliendo…"

@@ -25,7 +25,7 @@ export function Footer() {
           <FooterCol
             title="Clubes"
             items={[
-              { label: "Registrá tu club", href: "/registrar-club" },
+              { label: "Sumá tu club", href: "/contacto" },
               { label: "Ingresar", href: "/ingresar" },
               { label: "Para clubes", href: "#clubes" },
             ]}
@@ -35,7 +35,7 @@ export function Footer() {
             items={[
               { label: "Términos", href: "#" },
               { label: "Privacidad", href: "#" },
-              { label: "Contacto", href: "#" },
+              { label: "Contacto", href: "/contacto" },
             ]}
           />
         </div>

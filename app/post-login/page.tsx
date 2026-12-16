@@ -19,7 +19,9 @@ export default async function PostLoginPage() {
     orderBy: { createdAt: "asc" },
   });
 
-  if (!membership) redirect("/registrar-club");
+  // Jugadores (sin club): a sus turnos. Los clubes nuevos se crean desde
+  // /registrar-club, un link que el superadmin pasa a mano (no está en la web).
+  if (!membership) redirect("/mis-turnos");
 
   return (
     <RedirectTo

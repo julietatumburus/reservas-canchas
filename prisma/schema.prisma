@@ -462,3 +462,19 @@ model EmailCode {
 
   @@index([email, purpose])
 }
+
+// Consulta "Solicitar información" desde la landing (clubes interesados).
+model ContactRequest {
+  id        String   @id @default(cuid())
+  name      String
+  club      String
+  city      String?
+  phone     String?
+  email     String
+  courts    Int?
+  message   String?
+  handled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

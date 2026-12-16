@@ -16,6 +16,9 @@ const ERRORS: Record<string, string> = {
   "slug-taken": "Ese subdominio ya está en uso. Probá otro.",
 };
 
+// Link privado que el superadmin le pasa a cada club: no indexar.
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function RegistrarClubPage({
   searchParams,
 }: {

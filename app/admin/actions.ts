@@ -70,3 +70,11 @@ export async function cambiarMediosPago(formData: FormData) {
   });
   revalidatePath(`/admin/clubes/${clubId}`);
 }
+
+export async function marcarConsulta(formData: FormData) {
+  await requireSuperadmin();
+  const id = String(formData.get("id") ?? "");
+  const handled = formData.get("handled") === "true";
+  await prisma.contactRequest.updateMany({ where: { id }, data: { handled: !handled } });
+  revalidatePath("/admin/consultas");
+}

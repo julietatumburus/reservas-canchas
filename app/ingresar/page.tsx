@@ -73,8 +73,8 @@ export default async function IngresarPage({
 
       <p className="mt-8 text-center text-sm text-slate-400">
         ¿Tenés un club?{" "}
-        <Link href="/registrar-club" className="text-brand-300 hover:underline">
-          Registralo
+        <Link href="/contacto" className="text-brand-300 hover:underline">
+          Sumalo a MiCancha
         </Link>
       </p>
     </AuthShell>

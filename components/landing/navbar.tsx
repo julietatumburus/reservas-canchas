@@ -40,10 +40,10 @@ export function Navbar() {
             Ingresar
           </Link>
           <Link
-            href="/registrar-club"
+            href="/contacto"
             className="rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/20 transition-transform hover:scale-[1.03]"
           >
-            Registrá tu club
+            Solicitar información
           </Link>
         </div>
 
@@ -78,10 +78,10 @@ export function Navbar() {
                 Ingresar
               </Link>
               <Link
-                href="/registrar-club"
+                href="/contacto"
                 className="rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2.5 text-center text-sm font-semibold text-[#06121f]"
               >
-                Registrá tu club
+                Solicitar información
               </Link>
             </div>
           </div>

@@ -14,7 +14,6 @@ import {
   UsersIcon,
   BoltIcon,
   ShieldIcon,
-  PhoneIcon,
   CheckIcon,
 } from "@/components/icons";
 
@@ -66,10 +65,10 @@ function Hero() {
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
-              href="/registrar-club"
+              href="/contacto"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-6 py-3 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/25 transition-transform hover:scale-[1.03]"
             >
-              Registrá tu club
+              Solicitar información
               <ArrowRightIcon width={18} height={18} />
             </Link>
             <a
@@ -364,14 +363,13 @@ function ForClubs() {
             </h2>
             <p className="mt-4 text-slate-300">
               Tus jugadores reservan solos, vos cobrás por adelantado y tenés
-              todo controlado desde un panel. Empezá gratis y escalá cuando
-              quieras.
+              todo controlado desde un panel. Te ayudamos a ponerlo en marcha.
             </p>
             <Link
-              href="/registrar-club"
+              href="/contacto"
               className="mt-7 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-6 py-3 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/20 transition-transform hover:scale-[1.03]"
             >
-              Registrá tu club gratis
+              Quiero sumar mi club
               <ArrowRightIcon width={18} height={18} />
             </Link>
           </div>
@@ -404,7 +402,7 @@ function Pricing() {
       period: "/mes",
       desc: "Para empezar y probar.",
       features: ["1 cancha", "Reservas online", "Cobros con MercadoPago"],
-      cta: "Empezar gratis",
+      cta: "Consultar",
       featured: false,
     },
     {
@@ -418,7 +416,7 @@ function Pricing() {
         "Subdominio con tu marca",
         "Soporte prioritario",
       ],
-      cta: "Probar Pro",
+      cta: "Consultar",
       featured: true,
     },
     {
@@ -470,7 +468,7 @@ function Pricing() {
               ))}
             </ul>
             <Link
-              href="/registrar-club"
+              href="/contacto"
               className={[
                 "mt-7 rounded-full px-5 py-2.5 text-center text-sm font-semibold transition-transform hover:scale-[1.02]",
                 p.featured
@@ -501,23 +499,22 @@ function FinalCta() {
           ¿Listo para digitalizar tu club?
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-slate-300">
-          Creá tu cuenta, cargá tus canchas y empezá a recibir reservas hoy
-          mismo. Gratis para arrancar.
+          Contanos de tu club y te ayudamos a dejarlo funcionando: canchas,
+          horarios, tarifas y cobro de señas online.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link
-            href="/registrar-club"
+            href="/contacto"
             className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand-400 to-accent-400 px-7 py-3 text-sm font-semibold text-[#06121f] shadow-lg shadow-brand-500/25 transition-transform hover:scale-[1.03]"
           >
-            Registrá tu club
+            Solicitar información
             <ArrowRightIcon width={18} height={18} />
           </Link>
           <a
-            href="#"
+            href="#como-funciona"
             className="inline-flex items-center justify-center gap-2 rounded-full border border-white/15 px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/5"
           >
-            <PhoneIcon width={18} height={18} />
-            Hablar con nosotros
+            Ver cómo funciona
           </a>
         </div>
       </div>

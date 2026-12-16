@@ -305,8 +305,8 @@ function Features() {
     },
     {
       icon: ShieldIcon,
-      title: "Tu marca, tu subdominio",
-      desc: "Cada club tiene su propio sitio (tuclub.saque.app) con tu identidad.",
+      title: "Tu marca, tu página",
+      desc: "Cada club tiene su propia página (micancha.website/club/tuclub) para que sus jugadores reserven.",
     },
   ];
 

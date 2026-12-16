@@ -4,8 +4,8 @@ import type { MetadataRoute } from "next";
 // En iPhone, las notificaciones push solo funcionan con la app instalada.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Saque — Reservas",
-    short_name: "Saque",
+    name: "MiCancha — Reservas",
+    short_name: "MiCancha",
     description: "Reservas de canchas y panel del club",
     start_url: "/post-login",
     scope: "/",

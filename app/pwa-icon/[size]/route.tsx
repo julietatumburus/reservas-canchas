@@ -37,7 +37,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ size: string }
             fontFamily: "sans-serif",
           }}
         >
-          S
+          M
         </div>
       </div>
     ),

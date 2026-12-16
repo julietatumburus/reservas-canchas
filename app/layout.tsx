@@ -13,11 +13,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Saque — Reservá padel y tenis online",
+  title: "MiCancha — Reservá padel y tenis online",
   description:
     "Plataforma para clubes de padel y tenis: gestioná tus canchas y turnos, y dejá que tus jugadores reserven y paguen online con MercadoPago.",
   // App instalable (PWA): ícono y modo app en iPhone.
-  appleWebApp: { capable: true, title: "Saque", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "MiCancha", statusBarStyle: "black-translucent" },
   icons: { apple: "/pwa-icon/180" },
 };
 

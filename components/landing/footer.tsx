@@ -41,7 +41,7 @@ export function Footer() {
         </div>
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/5 pt-6 text-sm text-slate-500 sm:flex-row">
-          <p>© {new Date().getFullYear()} Saque. Hecho en Argentina.</p>
+          <p>© {new Date().getFullYear()} MiCancha. Hecho en Argentina.</p>
           <p className="flex items-center gap-2">
             Pagos seguros con
             <span className="font-semibold text-slate-300">MercadoPago</span>

@@ -220,7 +220,7 @@ export default async function ClubPage({
       </main>
 
       <footer className="py-8 text-center text-xs text-slate-600">
-        Potenciado por Saque
+        Potenciado por MiCancha
       </footer>
     </div>
   );

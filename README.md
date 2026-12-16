@@ -1,4 +1,4 @@
-# Saque — Reservas de canchas (padel/tenis)
+# MiCancha — Reservas de canchas (padel/tenis)
 
 SaaS **multitenant** de reservas de canchas inspirado en RankPlay, enfocado en
 padel y tenis. Cada club tiene su propio subdominio (`club.tuapp.com`), gestiona

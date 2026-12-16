@@ -41,6 +41,8 @@ async function invitar(userId: string, clubId: string): Promise<boolean> {
 /** Agrega (o cambia el rol de) un miembro y le manda la invitación por mail. */
 async function agregarMiembro(clubId: string, emailRaw: string, role: Role, enviar: boolean) {
   const email = normEmail(emailRaw);
+  const existente = await prisma.user.findUnique({ where: { email }, select: { role: true } });
+  if (existente?.role === "SUPERADMIN") return { user: null, enviado: false, esSuper: true as const };
   const user = await prisma.user.upsert({
     where: { email },
     update: {},
@@ -52,7 +54,7 @@ async function agregarMiembro(clubId: string, emailRaw: string, role: Role, envi
     create: { userId: user.id, clubId, role },
   });
   const enviado = enviar ? await invitar(user.id, clubId) : false;
-  return { user, enviado };
+  return { user, enviado, esSuper: false as const };
 }
 
 export async function crearClubAdmin(formData: FormData) {
@@ -92,9 +94,13 @@ export async function crearClubAdmin(formData: FormData) {
 
   let q = "creado=1";
   if (adminEmail) {
-    const { user, enviado } = await agregarMiembro(club.id, adminEmail, role, true);
-    await audit(me, "MEMBER_INVITE", user, { clubId: club.id, role, mail: enviado });
-    q += `&invitado=${encodeURIComponent(adminEmail)}&mail=${enviado ? 1 : 0}`;
+    const { user, enviado, esSuper } = await agregarMiembro(club.id, adminEmail, role, true);
+    if (esSuper) {
+      q += "&error=superadmin";
+    } else {
+      await audit(me, "MEMBER_INVITE", user, { clubId: club.id, role, mail: enviado });
+      q += `&invitado=${encodeURIComponent(adminEmail)}&mail=${enviado ? 1 : 0}`;
+    }
   }
   revalidatePath("/admin");
   redirect(`/admin/clubes/${club.id}?${q}`);
@@ -114,7 +120,8 @@ export async function asignarMiembro(formData: FormData) {
     redirect("/admin");
   }
 
-  const { user, enviado } = await agregarMiembro(clubId, email, role, enviar);
+  const { user, enviado, esSuper } = await agregarMiembro(clubId, email, role, enviar);
+  if (esSuper) redirect(`/admin/clubes/${clubId}?error=superadmin`);
   await audit(me, "MEMBER_INVITE", user, { clubId, role, mail: enviado });
   revalidatePath(`/admin/clubes/${clubId}`);
   redirect(

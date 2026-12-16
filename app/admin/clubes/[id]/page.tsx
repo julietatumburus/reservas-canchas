@@ -77,6 +77,11 @@ export default async function ClubDetailPage({
           {sp.invitado && !sp.mail && <p>✓ {sp.invitado} agregado (sin mail).</p>}
         </div>
       )}
+      {sp.error === "superadmin" && (
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          Ese email es de un superadmin: no necesita membresía, ya ve todos los clubes.
+        </p>
+      )}
       {sp.error === "email" && (
         <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
           El email no es válido.
@@ -155,13 +160,20 @@ export default async function ClubDetailPage({
               <div>
                 <p className="text-sm text-white">{m.user.email}</p>
                 <p className="text-xs text-slate-400">
-                  {ROLE_LABEL[m.role] ?? m.role}
-                  {!m.user.passwordHash && m.user._count.accounts === 0 && (
+                  {m.user.role === "SUPERADMIN" ? (
+                    <span className="text-amber-300">
+                      Superadmin · esta membresía sobra (ya ves todos los clubes): quitala
+                    </span>
+                  ) : (
+                    ROLE_LABEL[m.role] ?? m.role
+                  )}
+                  {m.user.role !== "SUPERADMIN" && !m.user.passwordHash && m.user._count.accounts === 0 && (
                     <span className="ml-2 text-amber-300">· invitación pendiente (todavía no creó la cuenta)</span>
                   )}
                 </p>
               </div>
               <div className="flex gap-2">
+              {m.user.role !== "SUPERADMIN" && (
               <form action={reenviarInvitacion}>
                 <input type="hidden" name="clubId" value={club.id} />
                 <input type="hidden" name="membershipId" value={m.id} />
@@ -172,6 +184,7 @@ export default async function ClubDetailPage({
                   Reenviar invitación
                 </SubmitButton>
               </form>
+              )}
               <form action={quitarMiembro}>
                 <input type="hidden" name="clubId" value={club.id} />
                 <input type="hidden" name="membershipId" value={m.id} />

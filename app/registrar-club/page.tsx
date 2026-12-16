@@ -117,7 +117,8 @@ export default async function RegistrarClubPage({
         city: ciudad || null,
         sports: sports.length ? sports : ["PADEL"],
         subscriptionStatus: "TRIALING",
-        memberships: { create: { userId: user.id, role: "OWNER" } },
+        // El superadmin no se hace miembro (ya ve todos los clubes).
+        ...(esSuper ? {} : { memberships: { create: { userId: user.id, role: "OWNER" as const } } }),
         subscription: { create: { plan: "FREE", status: "TRIALING" } },
       },
     });

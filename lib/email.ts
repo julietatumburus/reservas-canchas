@@ -64,7 +64,8 @@ export async function sendBookingConfirmedEmails(bookingId: string): Promise<voi
             whatsappPhone: true,
             timezone: true,
             memberships: {
-              where: { role: { in: ["OWNER", "ADMIN"] } },
+              // Los superadmins de la plataforma no reciben avisos de los clubes.
+              where: { role: { in: ["OWNER", "ADMIN"] }, user: { role: { not: "SUPERADMIN" } } },
               select: { user: { select: { id: true, email: true } } },
             },
           },

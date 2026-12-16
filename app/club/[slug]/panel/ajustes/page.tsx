@@ -1,5 +1,6 @@
 import { requireClubAccess } from "@/lib/club";
 import { formatCents } from "@/lib/slots";
+import { PushToggle } from "@/components/panel/push-toggle";
 import { actualizarAjustes, desconectarMercadoPago } from "../actions";
 import { mpOAuthConfigured, mpTestToken } from "@/lib/mercadopago";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -55,6 +56,16 @@ export default async function AjustesPage({
           {mpMsg.text}
         </p>
       )}
+
+      <div className="mt-6 max-w-md rounded-2xl border border-white/8 bg-surface/50 p-5">
+        <p className="text-sm font-semibold text-white">Notificaciones de reservas</p>
+        <p className="mt-1 mb-3 text-xs text-slate-400">
+          Recibí un aviso en el celular o la compu cada vez que entra una reserva
+          confirmada. Se activa por dispositivo. Además llega un mail a los dueños y
+          admins del club.
+        </p>
+        <PushToggle />
+      </div>
 
       {club.mpEnabled && (
         <div className="mt-6 max-w-md rounded-2xl border border-white/8 bg-surface/50 p-5">

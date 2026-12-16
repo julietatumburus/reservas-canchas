@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -16,7 +16,12 @@ export const metadata: Metadata = {
   title: "Saque — Reservá padel y tenis online",
   description:
     "Plataforma para clubes de padel y tenis: gestioná tus canchas y turnos, y dejá que tus jugadores reserven y paguen online con MercadoPago.",
+  // App instalable (PWA): ícono y modo app en iPhone.
+  appleWebApp: { capable: true, title: "Saque", statusBarStyle: "black-translucent" },
+  icons: { apple: "/pwa-icon/180" },
 };
+
+export const viewport: Viewport = { themeColor: "#1a1d24" };
 
 export default function RootLayout({
   children,

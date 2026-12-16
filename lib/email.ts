@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/slots";
+import { sendPushToUsers } from "@/lib/push";
 
 // Envío de mails transaccionales con Resend (https://resend.com), por su API
 // HTTP (sin dependencias). Si falta RESEND_API_KEY, no se envía nada y la app
@@ -56,8 +57,8 @@ function row(label: string, value: string): string {
 }
 
 /**
- * Mails de "reserva confirmada": al jugador (si tiene email) y a los dueños/
- * admins del club. Llamar UNA vez, cuando la reserva pasa a CONFIRMED.
+ * Avisos de "reserva confirmada": mail al jugador (si tiene email), mail +
+ * notificación push a los dueños/admins del club. Llamar UNA vez, cuando la reserva pasa a CONFIRMED.
  * Nunca tira: los errores se loguean.
  */
 export async function sendBookingConfirmedEmails(bookingId: string): Promise<void> {
@@ -78,7 +79,7 @@ export async function sendBookingConfirmedEmails(bookingId: string): Promise<voi
             timezone: true,
             memberships: {
               where: { role: { in: ["OWNER", "ADMIN"] } },
-              select: { user: { select: { email: true } } },
+              select: { user: { select: { id: true, email: true } } },
             },
           },
         },
@@ -150,7 +151,16 @@ export async function sendBookingConfirmedEmails(bookingId: string): Promise<voi
       );
     }
 
-    await Promise.all(jobs);
+    // Push a los dispositivos de dueños/admins (app instalada o navegador).
+    const adminIds = b.club.memberships.map((m) => m.user.id);
+    const push = sendPushToUsers(adminIds, {
+      title: `Nueva reserva · ${b.court.name}`,
+      body: `${cliente} · ${fecha} ${horario}${senia > 0 ? ` · seña ${formatCents(senia)} ✓` : ""}`,
+      url: `/club/${b.club.slug}/panel/reservas`,
+      tag: `booking-${b.id}`,
+    });
+
+    await Promise.all([...jobs, push]);
   } catch (e) {
     console.error("[email] confirmación de reserva", bookingId, e);
   }

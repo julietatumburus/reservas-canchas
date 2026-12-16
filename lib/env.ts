@@ -43,6 +43,10 @@ const envSchema = z.object({
   // Mails (Resend). Sin RESEND_API_KEY no se envían.
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+  // Web Push (VAPID): npx web-push generate-vapid-keys
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
   // Clave para encriptar tokens en la DB (si falta, se usa AUTH_SECRET).
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
 });

@@ -159,6 +159,7 @@ model User {
   accounts    Account[]
   sessions    Session[]
   memberships Membership[]
+  pushSubscriptions PushSubscription[]
   bookings    Booking[]
 }
 
@@ -418,4 +419,20 @@ model PriceRule {
   club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
 
   @@index([clubId])
+}
+
+// Suscripción a notificaciones push (Web Push) de un dispositivo del usuario.
+// Se usa para avisar a dueños/admins de nuevas reservas en la app instalada.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

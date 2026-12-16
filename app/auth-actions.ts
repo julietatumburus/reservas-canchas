@@ -106,11 +106,12 @@ export async function verificarEmail(_prev: FormState, fd: FormData): Promise<Fo
 
   const previo = await prisma.user.findUnique({
     where: { email },
-    select: { passwordHash: true, blockedAt: true },
+    select: { passwordHash: true, blockedAt: true, emailVerified: true, _count: { select: { accounts: true } } },
   });
   if (previo?.blockedAt) return { error: "No se pudo crear la cuenta." };
   if (previo?.passwordHash) return { error: "Ya podés ingresar con tu email y contraseña." };
-  if (previo) after(() => sendSecurityNotice(email, "password-set"));
+  // Aviso solo si la cuenta ya se usaba (p. ej. con Google); no a invitados nuevos.
+  if (previo && (previo.emailVerified || previo._count.accounts > 0)) after(() => sendSecurityNotice(email, "password-set"));
 
   await prisma.user.upsert({
     where: { email },

@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { redirect } from "next/navigation";
 import { requireSuperadmin } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { sendClubInviteEmail } from "@/lib/email";
+import { appUrl } from "@/lib/email-template";
+import { isValidEmail, normEmail } from "@/lib/otp";
+import { RESERVED_SUBDOMAINS } from "@/lib/tenant";
 
 const ROLES = ["OWNER", "ADMIN", "STAFF"] as const;
 type Role = (typeof ROLES)[number];
@@ -10,16 +16,31 @@ type Role = (typeof ROLES)[number];
 const STATUSES = ["TRIALING", "ACTIVE", "PAST_DUE", "CANCELLED"] as const;
 type Status = (typeof STATUSES)[number];
 
-export async function asignarMiembro(formData: FormData) {
-  await requireSuperadmin();
-  const clubId = String(formData.get("clubId"));
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const roleRaw = String(formData.get("role") ?? "STAFF");
-  const role: Role = (ROLES as readonly string[]).includes(roleRaw)
-    ? (roleRaw as Role)
-    : "STAFF";
-  if (!email.includes("@")) return;
+const SPORTS = ["PADEL", "TENIS", "FUTBOL", "OTRO"] as const;
+type Sport = (typeof SPORTS)[number];
 
+/** Manda (o reenvía) el mail de invitación al panel del club. */
+async function invitar(userId: string, clubId: string): Promise<boolean> {
+  const m = await prisma.membership.findUnique({
+    where: { userId_clubId: { userId, clubId } },
+    include: {
+      club: { select: { name: true, slug: true } },
+      user: { select: { email: true, passwordHash: true, accounts: { select: { id: true } } } },
+    },
+  });
+  if (!m) return false;
+  const dest = `/club/${m.club.slug}/panel`;
+  const tieneCuenta = !!m.user.passwordHash || m.user.accounts.length > 0;
+  const base = appUrl();
+  const url = tieneCuenta
+    ? `${base}/ingresar?callbackUrl=${encodeURIComponent(dest)}`
+    : `${base}/registrarse?email=${encodeURIComponent(m.user.email)}&callbackUrl=${encodeURIComponent(dest)}`;
+  return sendClubInviteEmail({ to: m.user.email, clubName: m.club.name, role: m.role, url, tieneCuenta });
+}
+
+/** Agrega (o cambia el rol de) un miembro y le manda la invitación por mail. */
+async function agregarMiembro(clubId: string, emailRaw: string, role: Role, enviar: boolean) {
+  const email = normEmail(emailRaw);
   const user = await prisma.user.upsert({
     where: { email },
     update: {},
@@ -30,7 +51,89 @@ export async function asignarMiembro(formData: FormData) {
     update: { role },
     create: { userId: user.id, clubId, role },
   });
+  const enviado = enviar ? await invitar(user.id, clubId) : false;
+  return { user, enviado };
+}
+
+export async function crearClubAdmin(formData: FormData) {
+  const me = await requireSuperadmin();
+  const nombre = String(formData.get("nombre") ?? "").trim().slice(0, 80);
+  const slug = String(formData.get("slug") ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "");
+  const ciudad = String(formData.get("ciudad") ?? "").trim().slice(0, 80);
+  const sports = formData
+    .getAll("sports")
+    .map(String)
+    .filter((x): x is Sport => (SPORTS as readonly string[]).includes(x));
+  const adminEmail = normEmail(String(formData.get("adminEmail") ?? ""));
+  const roleRaw = String(formData.get("adminRole") ?? "OWNER");
+  const role: Role = (ROLES as readonly string[]).includes(roleRaw) ? (roleRaw as Role) : "OWNER";
+
+  if (nombre.length < 2) redirect("/admin?error=nombre");
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,30})[a-z0-9]$/.test(slug) || RESERVED_SUBDOMAINS.has(slug)) {
+    redirect("/admin?error=slug");
+  }
+  if (adminEmail && !isValidEmail(adminEmail)) redirect("/admin?error=email");
+  if (await prisma.club.findUnique({ where: { slug } })) redirect("/admin?error=slug-taken");
+
+  const club = await prisma.club.create({
+    data: {
+      name: nombre,
+      slug,
+      city: ciudad || null,
+      sports: sports.length ? sports : ["PADEL"],
+      subscriptionStatus: "TRIALING",
+      subscription: { create: { plan: "FREE", status: "TRIALING" } },
+    },
+  });
+  await audit(me, "CLUB_CREATE", null, { clubId: club.id, slug });
+
+  let q = "creado=1";
+  if (adminEmail) {
+    const { user, enviado } = await agregarMiembro(club.id, adminEmail, role, true);
+    await audit(me, "MEMBER_INVITE", user, { clubId: club.id, role, mail: enviado });
+    q += `&invitado=${encodeURIComponent(adminEmail)}&mail=${enviado ? 1 : 0}`;
+  }
+  revalidatePath("/admin");
+  redirect(`/admin/clubes/${club.id}?${q}`);
+}
+
+export async function asignarMiembro(formData: FormData) {
+  const me = await requireSuperadmin();
+  const clubId = String(formData.get("clubId"));
+  const email = normEmail(String(formData.get("email") ?? ""));
+  const roleRaw = String(formData.get("role") ?? "STAFF");
+  const role: Role = (ROLES as readonly string[]).includes(roleRaw)
+    ? (roleRaw as Role)
+    : "STAFF";
+  const enviar = formData.get("enviar") === "on";
+  if (!isValidEmail(email)) redirect(`/admin/clubes/${clubId}?error=email`);
+  if (!(await prisma.club.findUnique({ where: { id: clubId }, select: { id: true } }))) {
+    redirect("/admin");
+  }
+
+  const { user, enviado } = await agregarMiembro(clubId, email, role, enviar);
+  await audit(me, "MEMBER_INVITE", user, { clubId, role, mail: enviado });
   revalidatePath(`/admin/clubes/${clubId}`);
+  redirect(
+    `/admin/clubes/${clubId}?invitado=${encodeURIComponent(email)}${enviar ? `&mail=${enviado ? 1 : 0}` : ""}`,
+  );
+}
+
+export async function reenviarInvitacion(formData: FormData) {
+  const me = await requireSuperadmin();
+  const clubId = String(formData.get("clubId"));
+  const membershipId = String(formData.get("membershipId"));
+  const m = await prisma.membership.findFirst({
+    where: { id: membershipId, clubId },
+    include: { user: { select: { id: true, email: true } } },
+  });
+  if (!m) redirect(`/admin/clubes/${clubId}`);
+  const enviado = await invitar(m.userId, clubId);
+  await audit(me, "MEMBER_INVITE_RESEND", m.user, { clubId, mail: enviado });
+  redirect(`/admin/clubes/${clubId}?invitado=${encodeURIComponent(m.user.email)}&mail=${enviado ? 1 : 0}`);
 }
 
 export async function quitarMiembro(formData: FormData) {

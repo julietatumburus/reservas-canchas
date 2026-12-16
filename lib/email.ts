@@ -204,3 +204,40 @@ export async function sendSecurityNotice(
     console.error("[email] aviso de seguridad", kind, e);
   }
 }
+
+const ROLE_ES: Record<string, string> = { OWNER: "dueño", ADMIN: "administrador", STAFF: "empleado" };
+
+/** Invitación a administrar un club. Devuelve si se pudo enviar. */
+export async function sendClubInviteEmail(opts: {
+  to: string;
+  clubName: string;
+  role: string;
+  url: string;
+  tieneCuenta: boolean;
+}): Promise<boolean> {
+  const rol = ROLE_ES[opts.role] ?? "miembro";
+  try {
+    return await sendEmail({
+      to: opts.to,
+      subject: `Te sumaron a ${opts.clubName} en MiCancha`,
+      html: emailLayout({
+        preheader: `Ya podés gestionar ${opts.clubName}: turnos, cobros y más.`,
+        eyebrow: "Invitación",
+        title: `¡Bienvenido a ${opts.clubName}!`,
+        body:
+          p(`Te dieron acceso como <strong>${esc(rol)}</strong> del club <strong>${esc(opts.clubName)}</strong> en MiCancha.`) +
+          p(
+            opts.tieneCuenta
+              ? "Ingresá con tu cuenta de siempre y vas a ver el panel del club."
+              : "Para empezar, creá tu cuenta con <strong>este mismo email</strong> (o entrá con Google usando este email). Vas a llegar directo al panel del club.",
+          ) +
+          p("Desde el panel cargás canchas, horarios y tarifas, ves la agenda y conectás MercadoPago para cobrar señas."),
+        cta: { label: opts.tieneCuenta ? "Ir al panel" : "Crear mi cuenta", url: opts.url },
+        footnote: "Si no esperabas este mail, podés ignorarlo.",
+      }),
+    });
+  } catch (e) {
+    console.error("[email] invitación de club", e);
+    return false;
+  }
+}

@@ -7,30 +7,12 @@ import { prisma } from "@/lib/prisma";
 import { auth, requireSuperadmin, unstable_update, IMPERSONATION_MS } from "@/lib/auth";
 import { createClubInvite } from "@/lib/invites";
 import { appUrl } from "@/lib/email-template";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import { audit } from "@/lib/audit";
 
 // Acciones de plataforma del superadmin sobre usuarios. Todas quedan en AuditLog.
 
 /** Cookie NO sensible (solo para mostrar el banner "Estás viendo como…"). */
 const IMP_COOKIE = "mc_imp";
-
-async function audit(
-  actor: { id?: string | null; email?: string | null },
-  action: string,
-  target?: { id?: string | null; email?: string | null } | null,
-  meta?: Prisma.InputJsonValue,
-) {
-  await prisma.auditLog.create({
-    data: {
-      actorId: actor.id ?? null,
-      actorEmail: actor.email ?? "?",
-      action,
-      targetId: target?.id ?? null,
-      targetEmail: target?.email ?? null,
-      meta: meta ?? undefined,
-    },
-  });
-}
 
 // ---- Suplantar identidad ---------------------------------------------------
 

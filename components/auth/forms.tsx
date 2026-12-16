@@ -98,7 +98,7 @@ export function LoginForm({ dest }: { dest: string }) {
   );
 }
 
-export function RegisterForm({ dest }: { dest: string }) {
+export function RegisterForm({ dest, defaultEmail }: { dest: string; defaultEmail?: string }) {
   const [state, action, pending] = useActionState(registrarse, {});
   return (
     <form action={action} className="space-y-3">
@@ -109,7 +109,7 @@ export function RegisterForm({ dest }: { dest: string }) {
       </label>
       <label className="block">
         <Label>Email</Label>
-        <input name="email" type="email" required autoComplete="email" placeholder="tu@email.com" className={input} />
+        <input name="email" type="email" required autoComplete="email" placeholder="tu@email.com" defaultValue={defaultEmail} className={input} />
       </label>
       <label className="block">
         <Label>Teléfono (opcional)</Label>

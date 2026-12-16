@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import {
   asignarMiembro,
   quitarMiembro,
+  reenviarInvitacion,
   cambiarEstadoSuscripcion,
   cambiarMediosPago,
 } from "../../actions";
@@ -20,16 +21,22 @@ const ROLE_LABEL: Record<string, string> = {
 
 export default async function ClubDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ creado?: string; invitado?: string; mail?: string; error?: string }>;
 }) {
   const { id } = await params;
+  const sp = await searchParams;
   await requireSuperadmin();
 
   const club = await prisma.club.findUnique({
     where: { id },
     include: {
-      memberships: { include: { user: true }, orderBy: { createdAt: "asc" } },
+      memberships: {
+        include: { user: { include: { _count: { select: { accounts: true } } } } },
+        orderBy: { createdAt: "asc" },
+      },
       _count: { select: { courts: true } },
     },
   });
@@ -57,6 +64,24 @@ export default async function ClubDetailPage({
         </a>
         <p className="mt-1 text-sm text-slate-400">{club._count.courts} cancha(s)</p>
       </div>
+
+      {(sp.creado || sp.invitado) && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+          {sp.creado && <p>✓ Club creado.</p>}
+          {sp.invitado && sp.mail === "1" && <p>✓ Invitación enviada por mail a {sp.invitado}.</p>}
+          {sp.invitado && sp.mail === "0" && (
+            <p className="text-amber-200">
+              Se agregó a {sp.invitado}, pero el mail no salió (revisá Resend). Pasale el link: /registrarse con ese email.
+            </p>
+          )}
+          {sp.invitado && !sp.mail && <p>✓ {sp.invitado} agregado (sin mail).</p>}
+        </div>
+      )}
+      {sp.error === "email" && (
+        <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          El email no es válido.
+        </p>
+      )}
 
       {/* Suscripción */}
       <section className="rounded-2xl border border-white/8 bg-surface/50 p-5">
@@ -131,8 +156,22 @@ export default async function ClubDetailPage({
                 <p className="text-sm text-white">{m.user.email}</p>
                 <p className="text-xs text-slate-400">
                   {ROLE_LABEL[m.role] ?? m.role}
+                  {!m.user.passwordHash && m.user._count.accounts === 0 && (
+                    <span className="ml-2 text-amber-300">· invitación pendiente (todavía no creó la cuenta)</span>
+                  )}
                 </p>
               </div>
+              <div className="flex gap-2">
+              <form action={reenviarInvitacion}>
+                <input type="hidden" name="clubId" value={club.id} />
+                <input type="hidden" name="membershipId" value={m.id} />
+                <SubmitButton
+                  pendingText="Enviando…"
+                  className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/5"
+                >
+                  Reenviar invitación
+                </SubmitButton>
+              </form>
               <form action={quitarMiembro}>
                 <input type="hidden" name="clubId" value={club.id} />
                 <input type="hidden" name="membershipId" value={m.id} />
@@ -143,6 +182,7 @@ export default async function ClubDetailPage({
                   Quitar
                 </SubmitButton>
               </form>
+              </div>
             </div>
           ))}
           {club.memberships.length === 0 && (
@@ -159,7 +199,7 @@ export default async function ClubDetailPage({
             placeholder="email@persona.com"
             className={`${inputClass} flex-1`}
           />
-          <select name="role" defaultValue="STAFF" className={inputClass}>
+          <select name="role" defaultValue="ADMIN" className={inputClass}>
             <option value="OWNER">Dueño</option>
             <option value="ADMIN">Admin</option>
             <option value="STAFF">Empleado</option>
@@ -168,8 +208,12 @@ export default async function ClubDetailPage({
             pendingText="Agregando…"
             className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10"
             >
-            Agregar
+            Agregar e invitar
           </SubmitButton>
+          <label className="flex w-full items-center gap-2 text-xs text-slate-400">
+            <input type="checkbox" name="enviar" defaultChecked className="accent-brand-400" />
+            Enviarle la invitación por mail
+          </label>
         </form>
       </section>
     </div>

@@ -32,7 +32,11 @@ export default async function PanelLayout({
           <div className="flex items-center gap-3">
             <Logo />
             <span className="hidden text-sm text-slate-500 sm:block">/</span>
-            <span className="hidden text-sm font-medium text-slate-200 sm:block">
+            <span className="hidden items-center gap-2 text-sm font-medium text-slate-200 sm:flex">
+              {club.logoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={club.logoUrl} alt="" className="h-7 w-7 rounded-lg object-cover" />
+              )}
               {club.name}
             </span>
           </div>

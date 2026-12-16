@@ -131,9 +131,17 @@ export default async function ClubPage({
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8">
-        <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          {club.name}
-        </h1>
+        <div className="flex items-center gap-4">
+          {club.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={club.logoUrl}
+              alt={`Logo de ${club.name}`}
+              className="h-16 w-16 shrink-0 rounded-2xl border border-white/10 object-cover sm:h-20 sm:w-20"
+            />
+          )}
+          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">{club.name}</h1>
+        </div>
         <p className="mt-1 text-sm text-slate-400">
           Reservá tu cancha en 3 pasos: día, duración y horario.
         </p>

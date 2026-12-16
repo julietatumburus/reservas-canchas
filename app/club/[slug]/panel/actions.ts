@@ -614,3 +614,40 @@ export async function borrarTurnoFijo(formData: FormData) {
   revalidatePath(`/club/${slug}/panel/reservas/fijos`);
   revalidatePath(`/club/${slug}/panel/reservas`);
 }
+
+// ---- Logo del club ---------------------------------------------------------
+
+export type LogoState = { error?: string; ok?: boolean };
+
+export async function subirLogo(_prev: LogoState, formData: FormData): Promise<LogoState> {
+  const slug = String(formData.get("slug"));
+  const { club, user } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const { hit, HOUR } = await import("@/lib/rate-limit");
+  if (!hit(`logo:${user.id}`, 20, HOUR)) return { error: "Demasiados intentos. Probá más tarde." };
+
+  const { processLogo } = await import("@/lib/image-upload");
+  const res = await processLogo(formData.get("logo") as File | null);
+  if (!res.ok) return { error: res.error };
+
+  const data = new Uint8Array(res.image.data);
+  await prisma.clubLogo.upsert({
+    where: { clubId: club.id },
+    update: { data, mime: res.image.mime },
+    create: { clubId: club.id, data, mime: res.image.mime },
+  });
+  // Versión en la URL para que el navegador no muestre el logo viejo (cache).
+  await prisma.club.update({
+    where: { id: club.id },
+    data: { logoUrl: `/club-logo/${club.slug}?v=${Date.now().toString(36)}` },
+  });
+  revalidatePath(`/club/${slug}`, "layout");
+  return { ok: true };
+}
+
+export async function borrarLogo(formData: FormData) {
+  const slug = String(formData.get("slug"));
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  await prisma.clubLogo.deleteMany({ where: { clubId: club.id } });
+  await prisma.club.update({ where: { id: club.id }, data: { logoUrl: null } });
+  revalidatePath(`/club/${slug}`, "layout");
+}

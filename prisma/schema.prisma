@@ -139,6 +139,7 @@ model Club {
   recurringBookings RecurringBooking[]
   payments          Payment[]
   priceRules        PriceRule[]
+  logo              ClubLogo?
   subscription      Subscription?
 
   @@index([slug])
@@ -513,4 +514,15 @@ model ClubInvite {
   usedAt    DateTime?
   usedBy    String?
   createdAt DateTime  @default(now())
+}
+
+// Logo del club: imagen ya re-procesada (WEBP, máx. 512px, sin metadata).
+// Se sirve en /club-logo/<slug> con headers que impiden ejecutar contenido.
+model ClubLogo {
+  clubId    String   @id
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
 }

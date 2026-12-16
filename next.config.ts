@@ -35,11 +35,20 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Permitir requests de dev desde los subdominios de cada club (multitenancy).
   allowedDevOrigins: ["lvh.me", "*.lvh.me"],
+  // Subida del logo del club (máx. 2 MB, validado en lib/image-upload.ts).
+  experimental: {
+    serverActions: { bodySizeLimit: "3mb" },
+  },
   async headers() {
     return [
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      // Imágenes subidas por clubes: CSP mínima, nunca ejecutan nada.
+      {
+        source: "/club-logo/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; sandbox" }],
       },
     ];
   },

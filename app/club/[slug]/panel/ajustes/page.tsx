@@ -2,6 +2,7 @@ import { requireClubAccess } from "@/lib/club";
 import { DepositFields } from "@/components/panel/deposit-fields";
 import { formatCents } from "@/lib/slots";
 import { PushToggle } from "@/components/panel/push-toggle";
+import { LogoForm } from "@/components/panel/logo-form";
 import { actualizarAjustes, desconectarMercadoPago } from "../actions";
 import { mpOAuthConfigured, mpTestToken } from "@/lib/mercadopago";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -56,6 +57,12 @@ export default async function AjustesPage({
         >
           {mpMsg.text}
         </p>
+      )}
+
+      {canEdit && (
+        <div className="mt-6">
+          <LogoForm slug={slug} logoUrl={club.logoUrl} clubName={club.name} />
+        </div>
       )}
 
       <div className="mt-6 max-w-md rounded-2xl border border-white/8 bg-surface/50 p-5">

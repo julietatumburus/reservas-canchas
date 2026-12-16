@@ -36,6 +36,7 @@ export default async function MisTurnosPage() {
     include: {
       club: { select: { name: true, slug: true, timezone: true } },
       court: { select: { name: true } },
+      payment: { select: { status: true, amountCents: true } },
     },
     orderBy: { startTime: "desc" },
   });
@@ -127,6 +128,7 @@ type BookingRow = {
   status: string;
   club: { name: string; slug: string; timezone: string };
   court: { name: string };
+  payment: { status: string; amountCents: number } | null;
 };
 
 function BookingCard({
@@ -146,6 +148,11 @@ function BookingCard({
             {booking.status === "PENDING" && (
               <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-200">
                 Pendiente
+              </span>
+            )}
+            {booking.payment?.status === "APPROVED" && (
+              <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-emerald-200">
+                ✓ Seña pagada {formatCents(booking.payment.amountCents)}
               </span>
             )}
           </p>

@@ -123,6 +123,7 @@ export type AgendaSlot = {
   recurring?: boolean; // ocupado por un turno fijo
   pending?: boolean; // booking PENDING esperando confirmación de pago
   kind?: "COURT" | "CLASS"; // qué ocupa el slot (si está ocupado)
+  depositPaidCents?: number; // seña cobrada (pago APPROVED) de la reserva que arranca acá
   durations: SlotDuration[]; // opciones libres (vacío si no está libre)
 };
 
@@ -139,6 +140,7 @@ type Occupancy = {
   label: string;
   pending?: boolean;
   kind?: "COURT" | "CLASS";
+  depositPaidCents?: number;
 };
 
 /**
@@ -202,6 +204,7 @@ export function computeDaySlots(input: {
     let isRecurring = false;
     let isPending = false;
     let kind: "COURT" | "CLASS" | undefined;
+    let depositPaidCents: number | undefined;
 
     if (free.length === 0) {
       const probeEnd = durs[0].endMinutes; // la duración más corta indica qué lo bloquea
@@ -213,6 +216,7 @@ export function computeDaySlots(input: {
         bookingId = own.id;
         isPending = !!own.pending;
         kind = own.kind;
+        depositPaidCents = own.depositPaidCents;
       } else if (fijoAqui) {
         status = "booked";
         label = fijoAqui.label;
@@ -242,6 +246,7 @@ export function computeDaySlots(input: {
       recurring: isRecurring,
       pending: isPending,
       kind,
+      depositPaidCents,
       durations: free,
     });
   }

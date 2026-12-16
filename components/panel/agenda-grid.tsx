@@ -120,6 +120,14 @@ function SlotRow({
               clase
             </span>
           )}
+          {slot.depositPaidCents !== undefined && (
+            <span
+              title="Seña cobrada"
+              className="ml-1 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-emerald-200"
+            >
+              ✓ seña {formatCents(slot.depositPaidCents)}
+            </span>
+          )}
           {pending && (
             <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-200">
               pendiente

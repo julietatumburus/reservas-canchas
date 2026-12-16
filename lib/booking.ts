@@ -73,6 +73,7 @@ export async function loadDaySlots(
       },
       include: {
         user: { select: { name: true } },
+        payment: { select: { status: true, amountCents: true } },
         _count: { select: { attendees: true } },
       },
     }),
@@ -114,6 +115,8 @@ export async function loadDaySlots(
           label: bookingLabel(b),
           pending: b.status === "PENDING",
           kind: b.kind,
+          depositPaidCents:
+            b.payment?.status === "APPROVED" ? b.payment.amountCents : undefined,
         })),
       recurring: recurring
         .filter((r) => r.courtId === court.id)

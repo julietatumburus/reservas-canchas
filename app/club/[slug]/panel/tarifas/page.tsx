@@ -5,6 +5,7 @@ import { TarifaForm } from "@/components/panel/tarifa-form";
 import { crearTarifa, borrarTarifa, guardarPrecioHora } from "../actions";
 import { MoneyInput } from "@/components/ui/money-input";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const SPORT_LABEL: Record<string, string> = {
@@ -115,7 +116,7 @@ export default async function TarifasPage({ params }: { params: Promise<{ slug: 
                 </p>
               </div>
               {canEdit && (
-                <form action={borrarTarifa}>
+                <ConfirmForm action={borrarTarifa} message="¿Borrar esta franja de precio?">
                   <input type="hidden" name="slug" value={slug} />
                   <input type="hidden" name="id" value={r.id} />
                   <SubmitButton
@@ -124,7 +125,7 @@ export default async function TarifasPage({ params }: { params: Promise<{ slug: 
                     >
                     Borrar
                   </SubmitButton>
-                </form>
+                </ConfirmForm>
               )}
             </div>
           ))

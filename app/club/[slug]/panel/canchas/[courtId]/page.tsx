@@ -6,6 +6,7 @@ import { DAYS, minutesToTime, generateSlots, formatCents } from "@/lib/slots";
 import { ArrowRightIcon } from "@/components/icons";
 import { agregarHorario, borrarHorario } from "../../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 // Días en orden Lun..Dom para la UI (los valores son 0=Dom..6=Sáb).
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -165,7 +166,7 @@ export default async function HorariosPage({
                           {slots.length} turno(s)
                         </p>
                         {canEdit && (
-                          <form action={borrarHorario}>
+                          <ConfirmForm action={borrarHorario} message="¿Borrar este horario?">
                             <input type="hidden" name="slug" value={slug} />
                             <input type="hidden" name="courtId" value={court.id} />
                             <input type="hidden" name="id" value={a.id} />
@@ -175,7 +176,7 @@ export default async function HorariosPage({
                               >
                               Borrar
                             </SubmitButton>
-                          </form>
+                          </ConfirmForm>
                         )}
                       </div>
                       {slots.length > 0 && (

@@ -6,6 +6,7 @@ import { utcToLocalMinutes } from "@/lib/availability";
 import { minutesToTime, formatCents } from "@/lib/slots";
 import { editarReserva, agregarAlumno, quitarAlumno } from "../../../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 const fmtFecha = (d: Date, tz: string) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -210,7 +211,7 @@ export default async function EditarReservaPage({
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <span className="tabular-nums text-white">{formatCents(a.priceCents)}</span>
-                  <form action={quitarAlumno}>
+                  <ConfirmForm action={quitarAlumno} message="¿Quitar a este alumno de la clase?">
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="bookingId" value={bookingId} />
                     <input type="hidden" name="id" value={a.id} />
@@ -220,7 +221,7 @@ export default async function EditarReservaPage({
                       >
                       Quitar
                     </SubmitButton>
-                  </form>
+                  </ConfirmForm>
                 </span>
               </div>
             ))}

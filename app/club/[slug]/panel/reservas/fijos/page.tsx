@@ -6,6 +6,7 @@ import { todayInTz, dateOnlyUtc } from "@/lib/availability";
 import { TurnoFijoForm } from "@/components/panel/turno-fijo-form";
 import { crearTurnoFijo, borrarTurnoFijo } from "../../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 const fmtFecha = (d: Date) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -106,7 +107,7 @@ export default async function TurnosFijosPage({
                 </p>
               </div>
               {canEdit && (
-                <form action={borrarTurnoFijo}>
+                <ConfirmForm action={borrarTurnoFijo} message="¿Borrar este turno fijo?">
                   <input type="hidden" name="slug" value={slug} />
                   <input type="hidden" name="id" value={f.id} />
                   <SubmitButton
@@ -115,7 +116,7 @@ export default async function TurnosFijosPage({
                     >
                     Dar de baja
                   </SubmitButton>
-                </form>
+                </ConfirmForm>
               )}
             </div>
           ))

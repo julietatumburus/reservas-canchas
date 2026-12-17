@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ArrowRightIcon, ClockIcon } from "@/components/icons";
 import { crearCancha, borrarCancha, toggleCancha } from "../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 const SPORT_LABEL: Record<string, string> = {
   PADEL: "Padel",
@@ -124,7 +125,7 @@ export default async function CanchasPage({
                       {c.active ? "Desactivar" : "Activar"}
                     </SubmitButton>
                   </form>
-                  <form action={borrarCancha}>
+                  <ConfirmForm action={borrarCancha} message="¿Borrar esta cancha? No se puede deshacer.">
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="courtId" value={c.id} />
                     <SubmitButton
@@ -133,7 +134,7 @@ export default async function CanchasPage({
                       >
                       Borrar
                     </SubmitButton>
-                  </form>
+                  </ConfirmForm>
                 </>
               )}
             </div>

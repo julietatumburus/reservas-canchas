@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { subirLogo, borrarLogo, type LogoState } from "@/app/club/[slug]/panel/actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 export function LogoForm({ slug, logoUrl, clubName }: { slug: string; logoUrl: string | null; clubName: string }) {
   const [state, action] = useActionState<LogoState, FormData>(subirLogo, {});
@@ -66,12 +67,12 @@ export function LogoForm({ slug, logoUrl, clubName }: { slug: string; logoUrl: s
       )}
 
       {logoUrl && (
-        <form action={borrarLogo} className="mt-3">
+        <ConfirmForm action={borrarLogo} message="¿Quitar el logo del club?" className="mt-3">
           <input type="hidden" name="slug" value={slug} />
           <SubmitButton pendingText="Quitando…" className="text-xs text-red-300 hover:underline">
             Quitar logo
           </SubmitButton>
-        </form>
+        </ConfirmForm>
       )}
     </div>
   );

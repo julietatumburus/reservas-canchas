@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { minutesToTime } from "@/lib/slots";
 import { agregarCierre, borrarCierre } from "../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 const fmtFecha = (d: Date) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -183,7 +184,7 @@ export default async function CierresPage({
                 </p>
               </div>
               {canEdit && (
-                <form action={borrarCierre}>
+                <ConfirmForm action={borrarCierre} message="¿Borrar este cierre?">
                   <input type="hidden" name="slug" value={slug} />
                   <input type="hidden" name="ids" value={g.ids.join(",")} />
                   <SubmitButton
@@ -192,7 +193,7 @@ export default async function CierresPage({
                     >
                     Reabrir
                   </SubmitButton>
-                </form>
+                </ConfirmForm>
               )}
             </div>
           );

@@ -12,6 +12,7 @@ import {
   cambiarMediosPago,
 } from "../../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 const ROLE_LABEL: Record<string, string> = {
   OWNER: "Dueño",
@@ -185,7 +186,7 @@ export default async function ClubDetailPage({
                 </SubmitButton>
               </form>
               )}
-              <form action={quitarMiembro}>
+              <ConfirmForm action={quitarMiembro} message="¿Quitar a esta persona del club?">
                 <input type="hidden" name="clubId" value={club.id} />
                 <input type="hidden" name="membershipId" value={m.id} />
                 <SubmitButton
@@ -194,7 +195,7 @@ export default async function ClubDetailPage({
                   >
                   Quitar
                 </SubmitButton>
-              </form>
+              </ConfirmForm>
               </div>
             </div>
           ))}

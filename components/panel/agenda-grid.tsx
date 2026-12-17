@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { formatCents } from "@/lib/slots";
 import type { AgendaSlot } from "@/lib/availability";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 type Court = { id: string; name: string };
 type ReservaResult = { error?: string };
@@ -109,33 +110,38 @@ function SlotRow({
       : "rounded-xl border border-brand-500/20 bg-brand-500/10 px-3 py-2 text-xs";
     const nameCls = pending ? "text-amber-200" : "text-brand-200";
     return (
-      <div className={`flex items-center justify-between gap-2 ${wrapperCls}`}>
-        <span className="min-w-0">
-          <span className="text-slate-300">{slot.start}</span>{" "}
-          <span className={`truncate font-medium ${nameCls}`}>
+      <div className={`flex flex-col gap-2 ${wrapperCls}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <span className="font-medium text-slate-300">{slot.start}</span>
+          <span className={`min-w-0 truncate font-medium ${nameCls}`}>
             {slot.label ?? "Ocupado"}
           </span>
           {slot.kind === "CLASS" && (
-            <span className="ml-1 rounded-md bg-accent-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-accent-300">
+            <span className="rounded-md bg-accent-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-accent-300">
               clase
             </span>
           )}
           {slot.depositPaidCents !== undefined && (
             <span
               title="Seña cobrada"
-              className="ml-1 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-emerald-200"
+              className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-emerald-200"
             >
               ✓ seña {formatCents(slot.depositPaidCents)}
             </span>
           )}
           {pending && (
-            <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-200">
+            <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-200">
               pendiente
             </span>
           )}
-        </span>
-        {canEdit && slot.bookingId ? (
-          <div className="flex shrink-0 items-center gap-1.5">
+          {!(canEdit && slot.bookingId) && slot.recurring && (
+            <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-400">
+              fijo
+            </span>
+          )}
+        </div>
+        {canEdit && slot.bookingId && (
+          <div className="flex flex-wrap items-center gap-1.5">
             {pending && (
               <form action={confirmarPagoAction}>
                 <input type="hidden" name="slug" value={slug} />
@@ -154,7 +160,7 @@ function SlotRow({
             >
               Editar
             </Link>
-            <form action={cancelarAction}>
+            <ConfirmForm action={cancelarAction} message="¿Liberar este turno? La reserva se cancela y el horario queda libre.">
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="bookingId" value={slot.bookingId} />
               <button
@@ -163,14 +169,8 @@ function SlotRow({
               >
                 Liberar
               </button>
-            </form>
+            </ConfirmForm>
           </div>
-        ) : (
-          slot.recurring && (
-            <span className="shrink-0 rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-400">
-              fijo
-            </span>
-          )
         )}
       </div>
     );

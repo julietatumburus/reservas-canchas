@@ -7,6 +7,7 @@ import { formatCents } from "@/lib/slots";
 import { ArrowRightIcon, CalendarIcon, ClockIcon } from "@/components/icons";
 import { cancelarMiTurno } from "./actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { ConfirmForm } from "@/components/ui/confirm-form";
 
 function fmtFecha(d: Date, tz: string) {
   return new Intl.DateTimeFormat("es-AR", {
@@ -187,7 +188,7 @@ function BookingCard({
             </span>
           )}
           {canCancel && booking.payment?.status !== "APPROVED" && (
-            <form action={cancelarMiTurno}>
+            <ConfirmForm action={cancelarMiTurno} message="¿Seguro que querés cancelar este turno?">
               <input type="hidden" name="id" value={booking.id} />
               <SubmitButton
                 pendingText="Cancelando…"
@@ -195,7 +196,7 @@ function BookingCard({
                 >
                 Cancelar
               </SubmitButton>
-            </form>
+            </ConfirmForm>
           )}
         </div>
       </div>

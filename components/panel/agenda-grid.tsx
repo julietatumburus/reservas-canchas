@@ -30,16 +30,45 @@ export function AgendaGrid({
   confirmarPagoAction: (fd: FormData) => Promise<void> | void;
 }) {
   const [sel, setSel] = useState<{ court: Court; slot: AgendaSlot } | null>(null);
+  // En el celular se ve una cancha por vez (pestañas); en pantallas grandes, todas.
+  const [tab, setTab] = useState(courts[0]?.id);
 
   return (
     <>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {courts.length > 1 && (
+        <div className="mt-5 -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:hidden">
+          {courts.map((c) => {
+            const ocupados = (slotsByCourt[c.id] ?? []).filter((x) => x.status === "booked" && (x.bookingId || x.recurringId)).length;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setTab(c.id)}
+                className={[
+                  "shrink-0 rounded-full border px-4 py-2 text-sm font-medium",
+                  tab === c.id
+                    ? "border-brand-400/50 bg-brand-500/20 text-white"
+                    : "border-white/10 bg-white/[0.03] text-slate-300",
+                ].join(" ")}
+              >
+                {c.name}
+                {ocupados > 0 && (
+                  <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[11px] text-slate-200">{ocupados}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="mt-4 grid gap-4 sm:mt-6 sm:grid-cols-2 lg:grid-cols-3">
         {courts.map((court) => {
           const slots = slotsByCourt[court.id] ?? [];
           return (
             <div
               key={court.id}
-              className="rounded-2xl border border-white/8 bg-surface/50 p-4"
+              className={`rounded-2xl border border-white/8 bg-surface/50 p-4 ${
+                courts.length > 1 && tab !== court.id ? "hidden sm:block" : ""
+              }`}
             >
               <p className="mb-3 font-semibold text-white">{court.name}</p>
               {slots.length === 0 ? (

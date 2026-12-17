@@ -168,7 +168,7 @@ export function BookingGrid({
           onClick={() => setHora(null)}
         >
           <div
-            className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-bg-soft p-5 pb-8 shadow-2xl sm:rounded-3xl sm:pb-5"
+            className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-bg-soft p-5 pb-[calc(env(safe-area-inset-bottom)+2rem)] shadow-2xl sm:rounded-3xl sm:pb-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/15 sm:hidden" />

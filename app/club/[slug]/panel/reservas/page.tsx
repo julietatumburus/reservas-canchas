@@ -59,12 +59,13 @@ export default async function ReservasPage({
         </Link>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex items-center gap-2">
         <Link
           href={`/club/${slug}/panel/reservas?date=${prev}`}
+          aria-label="Día anterior"
           className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/5"
         >
-          ← Anterior
+          ←<span className="hidden sm:inline"> Anterior</span>
         </Link>
         <Link
           href={`/club/${slug}/panel/reservas`}
@@ -74,19 +75,20 @@ export default async function ReservasPage({
         </Link>
         <Link
           href={`/club/${slug}/panel/reservas?date=${next}`}
+          aria-label="Día siguiente"
           className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/5"
         >
-          Siguiente →
+          <span className="hidden sm:inline">Siguiente </span>→
         </Link>
-        <form className="ml-auto flex items-center gap-2">
+        <form className="ml-auto flex min-w-0 items-center gap-2">
           <input
             type="date"
             name="date"
             defaultValue={dateStr}
-            className="rounded-lg border border-white/15 bg-surface px-3 py-2 text-sm text-white focus:border-brand-400 focus:outline-none"
+            className="w-[9.5rem] min-w-0 rounded-lg border border-white/15 bg-surface px-2.5 py-2 text-sm text-white focus:border-brand-400 focus:outline-none sm:w-auto sm:px-3"
           />
           <SubmitButton
-            pendingText="Cargando…"
+            pendingText="…"
             className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/5"
             >
             Ir

@@ -28,7 +28,7 @@ export default async function PanelLayout({
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-white/8 bg-bg-soft/60">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
           <div className="flex items-center gap-3">
             <Logo />
             <span className="hidden text-sm text-slate-500 sm:block">/</span>
@@ -59,7 +59,7 @@ export default async function PanelLayout({
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-5 py-8 sm:flex-row">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-0 px-4 pt-6 pb-28 sm:flex-row sm:gap-6 sm:px-5 sm:py-8">
         <aside className="sm:w-48 sm:shrink-0">
           <PanelNav slug={slug} />
         </aside>

@@ -21,7 +21,7 @@ export function ImpersonationBanner() {
   if (!email) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[100] border-t border-amber-400/40 bg-amber-400 px-4 py-2 text-[#1a1d24] shadow-2xl">
+    <div className="fixed inset-x-0 bottom-0 z-[100] border-t border-amber-400/40 bg-amber-400 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] text-[#1a1d24] shadow-2xl">
       <form
         action={dejarDeSuplantar}
         className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 text-sm"

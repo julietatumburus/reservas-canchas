@@ -47,7 +47,7 @@ export function CancelarTurno({
       </button>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:items-center"
           onClick={() => !pending && setOpen(false)}
         >
           <div

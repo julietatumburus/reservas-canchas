@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   icons: { apple: "/pwa-icon/180" },
 };
 
-export const viewport: Viewport = { themeColor: "#1a1d24" };
+export const viewport: Viewport = { themeColor: "#1a1d24", viewportFit: "cover" };
 
 export default function RootLayout({
   children,
@@ -35,7 +35,7 @@ export default function RootLayout({
       data-scroll-behavior="smooth"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-bg text-slate-200">
+      <body className="min-h-full flex flex-col bg-bg pt-[env(safe-area-inset-top)] text-slate-200">
         {children}
         <ImpersonationBanner />
       </body>

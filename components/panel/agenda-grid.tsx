@@ -48,7 +48,20 @@ export function AgendaGrid({
                 </p>
               ) : (
                 <div className="space-y-1.5">
-                  {slots.map((slot) => (
+                  {slots
+                    .filter(
+                      // Horarios tapados por un turno que ya tiene su propio
+                      // recuadro: no se muestran (un recuadro por turno).
+                      (slot) =>
+                        !(
+                          slot.status === "booked" &&
+                          !slot.bookingId &&
+                          !slot.recurringId &&
+                          slot.continuationOf &&
+                          slots.some((o) => o.start === slot.continuationOf && o.status === "booked")
+                        ),
+                    )
+                    .map((slot) => (
                     <SlotRow
                       key={slot.start}
                       slot={slot}
@@ -106,12 +119,12 @@ function SlotRow({
 
   if (slot.status === "booked") {
     // Fila tapada por un turno que arrancó antes: discreta, sin acciones.
-    if (slot.continuation) {
+    if (slot.continuationOf && !slot.bookingId && !slot.recurringId) {
       return (
         <div className="flex items-center gap-2 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-3 py-1.5 text-[11px] text-slate-500">
           <span className="font-medium text-slate-400">{slot.start}</span>
           <span className="truncate">
-            ↳ sigue el turno de {slot.continuationOf}
+            {slot.continuation ? "↳ sigue el turno de" : "ocupado por el turno de"} {slot.continuationOf}
             {slot.label ? ` · ${slot.label}` : ""}
           </span>
         </div>

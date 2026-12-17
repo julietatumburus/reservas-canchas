@@ -124,7 +124,7 @@ export type AgendaSlot = {
   recurringId?: string; // id del turno fijo que arranca acá (para editarlo)
   until?: string; // "HH:MM" fin de la reserva/fijo que arranca acá
   continuation?: boolean; // ocupado por una reserva/fijo que arrancó antes
-  continuationOf?: string; // "HH:MM" inicio de esa reserva/fijo
+  continuationOf?: string; // "HH:MM" inicio de la reserva/fijo que tapa este horario
   pending?: boolean; // booking PENDING esperando confirmación de pago
   kind?: "COURT" | "CLASS"; // qué ocupa el slot (si está ocupado)
   depositPaidCents?: number; // seña cobrada (pago APPROVED) de la reserva que arranca acá
@@ -245,10 +245,9 @@ export function computeDaySlots(input: {
           label = tapa.label;
           kind = tapa.kind;
           isRecurring = !bookingOverlap(s, probeEnd);
-          if (tapa.startMinutes < s) {
-            continuation = true;
-            continuationOf = minutesToTime(tapa.startMinutes);
-          }
+          // Inicio del turno que lo tapa (antes o después de este horario).
+          continuationOf = minutesToTime(tapa.startMinutes);
+          continuation = tapa.startMinutes < s;
         }
       }
     }
@@ -268,6 +267,45 @@ export function computeDaySlots(input: {
       kind,
       depositPaidCents,
       durations: free,
+    });
+  }
+
+  // Reservas/fijos que arrancan en un horario que no está en la grilla
+  // (ej. 15:30 en una cancha de turnos cada 1 h): igual tienen su recuadro.
+  const starts = new Set(out.map((o) => o.startMinutes));
+  for (const b of bookings) {
+    if (starts.has(b.startMinutes)) continue;
+    starts.add(b.startMinutes);
+    out.push({
+      startMinutes: b.startMinutes,
+      start: minutesToTime(b.startMinutes),
+      status: "booked",
+      label: b.label,
+      bookingId: b.id,
+      recurring: false,
+      until: minutesToTime(b.endMinutes),
+      continuation: false,
+      pending: !!b.pending,
+      kind: b.kind,
+      depositPaidCents: b.depositPaidCents,
+      durations: [],
+    });
+  }
+  for (const r of recurring) {
+    if (starts.has(r.startMinutes)) continue;
+    starts.add(r.startMinutes);
+    out.push({
+      startMinutes: r.startMinutes,
+      start: minutesToTime(r.startMinutes),
+      status: "booked",
+      label: r.label,
+      recurring: true,
+      recurringId: r.id,
+      until: minutesToTime(r.endMinutes),
+      continuation: false,
+      pending: false,
+      kind: r.kind,
+      durations: [],
     });
   }
 

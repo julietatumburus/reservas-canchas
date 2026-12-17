@@ -4,10 +4,11 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { formatCents } from "@/lib/slots";
 import type { AgendaSlot } from "@/lib/availability";
-import { ConfirmForm } from "@/components/ui/confirm-form";
 
 type Court = { id: string; name: string };
 type ReservaResult = { error?: string };
+type LiberarResult = { error?: string; aviso?: string } | void;
+type CancelarAction = (fd: FormData) => Promise<LiberarResult>;
 
 export function AgendaGrid({
   slug,
@@ -25,7 +26,7 @@ export function AgendaGrid({
   courts: Court[];
   slotsByCourt: Record<string, AgendaSlot[]>;
   crearAction: (fd: FormData) => Promise<ReservaResult>;
-  cancelarAction: (fd: FormData) => Promise<void> | void;
+  cancelarAction: CancelarAction;
   confirmarPagoAction: (fd: FormData) => Promise<void> | void;
 }) {
   const [sel, setSel] = useState<{ court: Court; slot: AgendaSlot } | null>(null);
@@ -91,7 +92,7 @@ function SlotRow({
   slug: string;
   canEdit: boolean;
   onBook: () => void;
-  cancelarAction: (fd: FormData) => Promise<void> | void;
+  cancelarAction: CancelarAction;
   confirmarPagoAction: (fd: FormData) => Promise<void> | void;
 }) {
   if (slot.status === "closed") {
@@ -104,42 +105,49 @@ function SlotRow({
   }
 
   if (slot.status === "booked") {
+    // Fila tapada por un turno que arrancó antes: discreta, sin acciones.
+    if (slot.continuation) {
+      return (
+        <div className="flex items-center gap-2 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-3 py-1.5 text-[11px] text-slate-500">
+          <span className="font-medium text-slate-400">{slot.start}</span>
+          <span className="truncate">
+            ↳ sigue el turno de {slot.continuationOf}
+            {slot.label ? ` · ${slot.label}` : ""}
+          </span>
+        </div>
+      );
+    }
+
     const pending = slot.pending;
     const wrapperCls = pending
-      ? "rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs"
-      : "rounded-xl border border-brand-500/20 bg-brand-500/10 px-3 py-2 text-xs";
-    const nameCls = pending ? "text-amber-200" : "text-brand-200";
+      ? "border-amber-500/30 bg-amber-500/10"
+      : slot.recurring
+        ? "border-violet-400/25 bg-violet-500/10"
+        : "border-brand-500/20 bg-brand-500/10";
+    const chip = "rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide";
+    const action = "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors";
     return (
-      <div className={`flex flex-col gap-2 ${wrapperCls}`}>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-          <span className="font-medium text-slate-300">{slot.start}</span>
-          <span className={`min-w-0 truncate font-medium ${nameCls}`}>
-            {slot.label ?? "Ocupado"}
+      <div className={`flex flex-col gap-2 rounded-xl border px-3 py-2.5 ${wrapperCls}`}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-sm font-semibold text-white">
+            {slot.start}
+            {slot.until && <span className="font-normal text-slate-400"> – {slot.until}</span>}
           </span>
-          {slot.kind === "CLASS" && (
-            <span className="rounded-md bg-accent-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-accent-300">
-              clase
-            </span>
+          {slot.recurring && (
+            <span className={`${chip} bg-violet-500/20 text-violet-200`}>turno fijo</span>
           )}
+          {slot.kind === "CLASS" && (
+            <span className={`${chip} bg-accent-500/20 text-accent-300`}>clase</span>
+          )}
+          {pending && <span className={`${chip} bg-amber-500/20 text-amber-200`}>pendiente</span>}
           {slot.depositPaidCents !== undefined && (
-            <span
-              title="Seña cobrada"
-              className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-emerald-200"
-            >
+            <span title="Seña cobrada" className={`${chip} bg-emerald-500/20 text-emerald-200`}>
               ✓ seña {formatCents(slot.depositPaidCents)}
             </span>
           )}
-          {pending && (
-            <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-amber-200">
-              pendiente
-            </span>
-          )}
-          {!(canEdit && slot.bookingId) && slot.recurring && (
-            <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-400">
-              fijo
-            </span>
-          )}
         </div>
+        <p className="truncate text-sm font-medium text-slate-100">{slot.label ?? "Ocupado"}</p>
+
         {canEdit && slot.bookingId && (
           <div className="flex flex-wrap items-center gap-1.5">
             {pending && (
@@ -148,7 +156,7 @@ function SlotRow({
                 <input type="hidden" name="bookingId" value={slot.bookingId} />
                 <button
                   type="submit"
-                  className="rounded-md border border-emerald-500/30 px-2 py-1 text-[11px] text-emerald-300 hover:bg-emerald-500/10"
+                  className={`${action} border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10`}
                 >
                   Confirmar pago
                 </button>
@@ -156,20 +164,27 @@ function SlotRow({
             )}
             <Link
               href={`/club/${slug}/panel/reservas/${slot.bookingId}/editar`}
-              className="rounded-md border border-white/15 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/5"
+              className={`${action} border-white/15 text-slate-200 hover:bg-white/5`}
             >
-              Editar
+              Ver / editar
             </Link>
-            <ConfirmForm action={cancelarAction} message="¿Liberar este turno? La reserva se cancela y el horario queda libre.">
-              <input type="hidden" name="slug" value={slug} />
-              <input type="hidden" name="bookingId" value={slot.bookingId} />
-              <button
-                type="submit"
-                className="rounded-md border border-red-500/20 px-2 py-1 text-[11px] text-red-300 hover:bg-red-500/10"
-              >
-                Liberar
-              </button>
-            </ConfirmForm>
+            <LiberarButton
+              slug={slug}
+              bookingId={slot.bookingId}
+              label={`${slot.start}${slot.until ? `–${slot.until}` : ""} · ${slot.label ?? "reserva"}`}
+              depositPaidCents={slot.depositPaidCents}
+              cancelarAction={cancelarAction}
+            />
+          </div>
+        )}
+        {canEdit && slot.recurringId && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              href={`/club/${slug}/panel/reservas/fijos/${slot.recurringId}`}
+              className={`${action} border-white/15 text-slate-200 hover:bg-white/5`}
+            >
+              Ver / editar
+            </Link>
           </div>
         )}
       </div>
@@ -428,3 +443,127 @@ function Toggle({
 
 const inputClass =
   "w-full rounded-xl border border-white/15 bg-surface px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-400 focus:outline-none";
+
+/**
+ * "Liberar" con confirmación. Si el turno tiene seña cobrada, pregunta si se
+ * devuelve (por MP si se pagó por MP) antes de liberar.
+ */
+function LiberarButton({
+  slug,
+  bookingId,
+  label,
+  depositPaidCents,
+  cancelarAction,
+}: {
+  slug: string;
+  bookingId: string;
+  label: string;
+  depositPaidCents?: number;
+  cancelarAction: CancelarAction;
+}) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const conSena = depositPaidCents !== undefined && depositPaidCents > 0;
+
+  function liberar(devolver: boolean) {
+    setError(null);
+    const fd = new FormData();
+    fd.set("slug", slug);
+    fd.set("bookingId", bookingId);
+    if (devolver) fd.set("devolver", "1");
+    start(async () => {
+      const res = await cancelarAction(fd);
+      if (res && res.error) {
+        setError(res.error);
+        return;
+      }
+      setOpen(false);
+      if (res && res.aviso) window.alert(res.aviso);
+    });
+  }
+
+  const btn =
+    "w-full rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-60";
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="rounded-lg border border-red-500/25 px-3 py-1.5 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/10"
+      >
+        Liberar
+      </button>
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => !pending && setOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-white/10 bg-bg-soft p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-sm font-semibold text-white">¿Liberar este turno?</p>
+            <p className="mt-0.5 text-xs text-slate-400">{label}</p>
+            <p className="mt-3 text-sm text-slate-300">
+              {conSena ? (
+                <>
+                  Tiene una <b className="text-emerald-300">seña cobrada de {formatCents(depositPaidCents!)}</b>.
+                  ¿Se la devolvés al jugador?
+                  <span className="mt-1 block text-xs text-slate-400">
+                    Regla del club: si cancela con menos de 2 h de anticipación, la seña no se devuelve.
+                  </span>
+                </>
+              ) : (
+                "La reserva se cancela y el horario queda libre."
+              )}
+            </p>
+
+            {error && <p className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</p>}
+
+            <div className="mt-4 space-y-2">
+              {conSena ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => liberar(true)}
+                    className={`${btn} bg-emerald-500/90 text-[#04150d] hover:bg-emerald-400`}
+                  >
+                    {pending ? "Procesando…" : `Liberar y devolver ${formatCents(depositPaidCents!)}`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => liberar(false)}
+                    className={`${btn} border border-red-500/30 text-red-300 hover:bg-red-500/10`}
+                  >
+                    Liberar sin devolver la seña
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => liberar(false)}
+                  className={`${btn} bg-red-500/90 text-white hover:bg-red-500`}
+                >
+                  {pending ? "Liberando…" : "Sí, liberar"}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => setOpen(false)}
+                className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}
+              >
+                No, dejarlo como está
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

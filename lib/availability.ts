@@ -121,6 +121,10 @@ export type AgendaSlot = {
   label?: string; // cliente / motivo del cierre
   bookingId?: string; // presente solo si arranca acá una reserva cancelable
   recurring?: boolean; // ocupado por un turno fijo
+  recurringId?: string; // id del turno fijo que arranca acá (para editarlo)
+  until?: string; // "HH:MM" fin de la reserva/fijo que arranca acá
+  continuation?: boolean; // ocupado por una reserva/fijo que arrancó antes
+  continuationOf?: string; // "HH:MM" inicio de esa reserva/fijo
   pending?: boolean; // booking PENDING esperando confirmación de pago
   kind?: "COURT" | "CLASS"; // qué ocupa el slot (si está ocupado)
   depositPaidCents?: number; // seña cobrada (pago APPROVED) de la reserva que arranca acá
@@ -141,6 +145,7 @@ type Occupancy = {
   pending?: boolean;
   kind?: "COURT" | "CLASS";
   depositPaidCents?: number;
+  id?: string;
 };
 
 /**
@@ -205,6 +210,10 @@ export function computeDaySlots(input: {
     let isPending = false;
     let kind: "COURT" | "CLASS" | undefined;
     let depositPaidCents: number | undefined;
+    let recurringId: string | undefined;
+    let until: string | undefined;
+    let continuation = false;
+    let continuationOf: string | undefined;
 
     if (free.length === 0) {
       const probeEnd = durs[0].endMinutes; // la duración más corta indica qué lo bloquea
@@ -217,11 +226,14 @@ export function computeDaySlots(input: {
         isPending = !!own.pending;
         kind = own.kind;
         depositPaidCents = own.depositPaidCents;
+        until = minutesToTime(own.endMinutes);
       } else if (fijoAqui) {
         status = "booked";
         label = fijoAqui.label;
         isRecurring = true;
         kind = fijoAqui.kind;
+        recurringId = fijoAqui.id;
+        until = minutesToTime(fijoAqui.endMinutes);
       } else if (isClosed(s, probeEnd)) {
         status = "closed";
       } else {
@@ -233,6 +245,10 @@ export function computeDaySlots(input: {
           label = tapa.label;
           kind = tapa.kind;
           isRecurring = !bookingOverlap(s, probeEnd);
+          if (tapa.startMinutes < s) {
+            continuation = true;
+            continuationOf = minutesToTime(tapa.startMinutes);
+          }
         }
       }
     }
@@ -244,6 +260,10 @@ export function computeDaySlots(input: {
       label,
       bookingId,
       recurring: isRecurring,
+      recurringId,
+      until,
+      continuation,
+      continuationOf,
       pending: isPending,
       kind,
       depositPaidCents,

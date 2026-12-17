@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { computeDeposit, type ClubDepositCfg } from "@/lib/deposit";
 import { formatCents } from "@/lib/slots";
 import type { AgendaSlot } from "@/lib/availability";
+import { CANCEL_LIMIT_HOURS } from "@/lib/cancel-policy";
 
 const SPORT_LABEL: Record<string, string> = {
   PADEL: "Padel",
@@ -380,6 +381,9 @@ function ConfirmarModal({
                   Seña a pagar ahora: <strong>{formatCents(senia)}</strong>
                   <span className="block text-xs text-amber-200/80">
                     El turno queda confirmado cuando se acredita el pago.
+                  </span>
+                  <span className="mt-1 block text-xs text-amber-200/80">
+                    Podés cancelar hasta {CANCEL_LIMIT_HOURS} h antes y te devolvemos la seña. Después, la seña no se devuelve.
                   </span>
                 </>
               ) : (

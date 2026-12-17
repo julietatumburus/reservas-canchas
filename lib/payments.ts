@@ -1,4 +1,4 @@
-import { MercadoPagoConfig, Preference, Payment } from "mercadopago";
+import { MercadoPagoConfig, Preference, Payment, PaymentRefund } from "mercadopago";
 
 export { computeDeposit, type ClubDepositCfg } from "@/lib/deposit";
 
@@ -110,5 +110,29 @@ export function mapMpStatus(
       return "CANCELLED";
     default:
       return "PENDING";
+  }
+}
+
+/**
+ * Devuelve el total de un pago de MP (con el token del club que lo cobró).
+ * Idempotente por paymentId: reintentar no devuelve dos veces.
+ */
+export async function refundMpPayment(
+  accessToken: string,
+  mpPaymentId: string,
+  idempotencyKey: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const client = new MercadoPagoConfig({ accessToken });
+  try {
+    await new PaymentRefund(client).create({
+      payment_id: mpPaymentId,
+      requestOptions: { idempotencyKey },
+    });
+    return { ok: true };
+  } catch (e) {
+    console.error("MercadoPago: no se pudo devolver el pago", mpPaymentId, e);
+    const msg =
+      e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "";
+    return { ok: false, error: msg };
   }
 }

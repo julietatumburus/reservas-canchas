@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireClubAccess } from "@/lib/club";
-import { timeToMinutes } from "@/lib/slots";
+import { formatCents, timeToMinutes } from "@/lib/slots";
 import {
   localToUtc,
   dateOnlyUtc,
@@ -13,7 +13,9 @@ import {
   shiftDate,
 } from "@/lib/availability";
 import { validarSlot, purgeExpiredPending } from "@/lib/booking";
-import { disconnectClubMp } from "@/lib/mercadopago";
+import { disconnectClubMp, getClubMpToken } from "@/lib/mercadopago";
+import { refundMpPayment } from "@/lib/payments";
+import { audit } from "@/lib/audit";
 import { sendBookingConfirmedEmails } from "@/lib/email";
 import { after } from "next/server";
 
@@ -390,15 +392,67 @@ export async function crearReservaManual(
   return {};
 }
 
-export async function cancelarReserva(formData: FormData) {
+export type LiberarResult = { error?: string; aviso?: string } | void;
+
+/**
+ * Libera (borra) una reserva. Con `devolver=1` y seña cobrada, primero la
+ * devuelve: por MP si se pagó por MP; si se confirmó a mano, avisa que la
+ * devolución es por fuera. Si la devolución por MP falla, no libera el turno.
+ */
+export async function cancelarReserva(formData: FormData): Promise<LiberarResult> {
   const slug = String(formData.get("slug"));
   const bookingId = String(formData.get("bookingId") ?? "");
-  const { club } = await requireClubAccess(slug);
+  const devolver = formData.get("devolver") === "1";
+  const { club, role, isSuperadmin, user } = await requireClubAccess(slug);
+
+  const booking = await prisma.booking.findFirst({
+    where: { id: bookingId, clubId: club.id },
+    select: {
+      id: true,
+      payment: { select: { id: true, status: true, amountCents: true, mpPaymentId: true } },
+    },
+  });
+  if (!booking) return;
+
+  let aviso: string | undefined;
+  const pago = booking.payment;
+  if (devolver && pago?.status === "APPROVED") {
+    if (!isSuperadmin && role !== "OWNER" && role !== "ADMIN") {
+      return { error: "Solo el dueño o un admin del club puede devolver la seña." };
+    }
+    if (pago.mpPaymentId) {
+      const token = await getClubMpToken(club.id);
+      if (!token) {
+        return { error: "Mercado Pago no está conectado: reconectalo en Ajustes para devolver la seña." };
+      }
+      const r = await refundMpPayment(token, pago.mpPaymentId, `refund-${pago.id}`);
+      if (!r.ok) {
+        return {
+          error:
+            "Mercado Pago no aceptó la devolución (puede faltar saldo en la cuenta o el pago ya fue devuelto). El turno sigue reservado.",
+        };
+      }
+      aviso = `Seña de ${formatCents(pago.amountCents)} devuelta por Mercado Pago.`;
+    } else {
+      aviso = `Esta seña se confirmó a mano: devolvé ${formatCents(pago.amountCents)} por fuera de la app.`;
+    }
+    await prisma.payment.update({ where: { id: pago.id }, data: { status: "REFUNDED" } });
+    after(() =>
+      audit(user, "DEPOSIT_REFUND", null, {
+        clubId: club.id,
+        bookingId: booking.id,
+        paymentId: pago.id,
+        amountCents: pago.amountCents,
+        via: pago.mpPaymentId ? "mp" : "manual",
+      }),
+    );
+  }
 
   await prisma.booking.deleteMany({
-    where: { id: bookingId, clubId: club.id },
+    where: { id: booking.id, clubId: club.id },
   });
   revalidatePath(`/club/${slug}/panel/reservas`);
+  return aviso ? { aviso } : undefined;
 }
 
 /** Edita info de una reserva (nombre, teléfono, precio, notas). */
@@ -650,4 +704,76 @@ export async function borrarLogo(formData: FormData) {
   await prisma.clubLogo.deleteMany({ where: { clubId: club.id } });
   await prisma.club.update({ where: { id: club.id }, data: { logoUrl: null } });
   revalidatePath(`/club/${slug}`, "layout");
+}
+
+/** Edita un turno fijo: cliente, cancha, día, horario, precio, notas y vigencia. */
+export async function editarTurnoFijo(formData: FormData): Promise<ReservaResult> {
+  const slug = String(formData.get("slug"));
+  const id = String(formData.get("id") ?? "");
+  const { club } = await requireClubAccess(slug);
+
+  const fijo = await prisma.recurringBooking.findFirst({ where: { id, clubId: club.id } });
+  if (!fijo) return { error: "Turno fijo no encontrado." };
+
+  const courtId = String(formData.get("courtId") ?? "");
+  const dayOfWeek = Number(formData.get("dayOfWeek"));
+  const startMinutes = timeToMinutes(String(formData.get("start") ?? ""));
+  const duration = Number(formData.get("duration"));
+  const customerName = String(formData.get("customerName") ?? "").trim();
+  const customerPhone = String(formData.get("customerPhone") ?? "").trim() || null;
+  const notes = String(formData.get("notes") ?? "").trim().slice(0, 500) || null;
+  const instructor = String(formData.get("instructor") ?? "").trim() || null;
+  const pesos = Number(String(formData.get("price") ?? "0").replace(/[^\d]/g, "")) || 0;
+  const validUntilStr = String(formData.get("validUntil") ?? "").trim();
+
+  if (customerName.length < 2) return { error: "Cargá el nombre." };
+  if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return { error: "Día inválido." };
+  if (startMinutes === null || ![60, 90, 120].includes(duration) || startMinutes + duration > 24 * 60) {
+    return { error: "Horario inválido." };
+  }
+  if (validUntilStr && !isValidDateStr(validUntilStr)) return { error: "Fecha de fin inválida." };
+  const validUntil = validUntilStr ? dateOnlyUtc(validUntilStr) : null;
+  if (validUntil && validUntil < fijo.validFrom) {
+    return { error: "La fecha de fin no puede ser anterior al inicio." };
+  }
+
+  const court = await prisma.court.findFirst({ where: { id: courtId, clubId: club.id } });
+  if (!court) return { error: "Cancha no encontrada." };
+
+  const endMinutes = startMinutes + duration;
+  // Que no se pise con otro turno fijo vigente en la misma cancha y día.
+  const choque = await prisma.recurringBooking.findFirst({
+    where: {
+      id: { not: fijo.id },
+      clubId: club.id,
+      courtId,
+      dayOfWeek,
+      active: true,
+      startMinutes: { lt: endMinutes },
+      endMinutes: { gt: startMinutes },
+      OR: [{ validUntil: null }, { validUntil: { gte: fijo.validFrom } }],
+      ...(validUntil ? { validFrom: { lte: validUntil } } : {}),
+    },
+    select: { customerName: true },
+  });
+  if (choque) return { error: `Se pisa con el turno fijo de ${choque.customerName}.` };
+
+  await prisma.recurringBooking.update({
+    where: { id: fijo.id },
+    data: {
+      courtId,
+      dayOfWeek,
+      startMinutes,
+      endMinutes,
+      customerName,
+      customerPhone,
+      notes,
+      instructor: fijo.kind === "CLASS" ? instructor : null,
+      priceCents: Math.min(pesos, 99_999_999) * 100,
+      validUntil,
+    },
+  });
+  revalidatePath(`/club/${slug}/panel/reservas/fijos`);
+  revalidatePath(`/club/${slug}/panel/reservas`);
+  return {};
 }

@@ -107,6 +107,13 @@ export default async function TurnosFijosPage({
                 </p>
               </div>
               {canEdit && (
+                <div className="flex items-center gap-2">
+                <Link
+                  href={`/club/${slug}/panel/reservas/fijos/${f.id}`}
+                  className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/5"
+                >
+                  Ver / editar
+                </Link>
                 <ConfirmForm action={borrarTurnoFijo} message="¿Borrar este turno fijo?">
                   <input type="hidden" name="slug" value={slug} />
                   <input type="hidden" name="id" value={f.id} />
@@ -117,6 +124,7 @@ export default async function TurnosFijosPage({
                     Dar de baja
                   </SubmitButton>
                 </ConfirmForm>
+                </div>
               )}
             </div>
           ))

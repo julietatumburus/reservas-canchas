@@ -7,7 +7,8 @@ import { formatCents } from "@/lib/slots";
 import { ArrowRightIcon, CalendarIcon, ClockIcon } from "@/components/icons";
 import { cancelarMiTurno } from "./actions";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { ConfirmForm } from "@/components/ui/confirm-form";
+import { CancelarTurno } from "@/components/player/cancelar-turno";
+import { CANCEL_LIMIT_HOURS, jugadorPuedeCancelar } from "@/lib/cancel-policy";
 
 function fmtFecha(d: Date, tz: string) {
   return new Intl.DateTimeFormat("es-AR", {
@@ -37,7 +38,7 @@ export default async function MisTurnosPage() {
     include: {
       club: { select: { name: true, slug: true, timezone: true } },
       court: { select: { name: true } },
-      payment: { select: { status: true, amountCents: true } },
+      payment: { select: { status: true, amountCents: true, mpPaymentId: true } },
     },
     orderBy: { startTime: "desc" },
   });
@@ -129,7 +130,7 @@ type BookingRow = {
   status: string;
   club: { name: string; slug: string; timezone: string };
   court: { name: string };
-  payment: { status: string; amountCents: number } | null;
+  payment: { status: string; amountCents: number; mpPaymentId: string | null } | null;
 };
 
 function BookingCard({
@@ -182,24 +183,34 @@ function BookingCard({
             Ir al club
             <ArrowRightIcon width={12} height={12} className="ml-1 inline" />
           </Link>
-          {canCancel && booking.payment?.status === "APPROVED" && (
-            <span className="max-w-[11rem] text-right text-[11px] leading-tight text-slate-400">
-              Con seña pagada: para cancelar escribile al club.
-            </span>
-          )}
-          {canCancel && booking.payment?.status !== "APPROVED" && (
-            <ConfirmForm action={cancelarMiTurno} message="¿Seguro que querés cancelar este turno?">
-              <input type="hidden" name="id" value={booking.id} />
-              <SubmitButton
-                pendingText="Cancelando…"
-                className="rounded-lg border border-red-500/25 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
-                >
-                Cancelar
-              </SubmitButton>
-            </ConfirmForm>
-          )}
+          {canCancel && <CancelArea booking={booking} />}
         </div>
       </div>
     </div>
+  );
+}
+
+/** Cancelar (hasta 2 h antes) o el motivo por el que ya no se puede. */
+function CancelArea({ booking }: { booking: BookingRow }) {
+  const pago = booking.payment?.status === "APPROVED" ? booking.payment : null;
+  const note = "max-w-[13rem] text-right text-[11px] leading-tight text-slate-400";
+  if (!jugadorPuedeCancelar(booking.startTime)) {
+    return (
+      <span className={note}>
+        Faltan menos de {CANCEL_LIMIT_HOURS} h: para cancelar escribile al club
+        {pago ? " (la seña no se devuelve)" : ""}.
+      </span>
+    );
+  }
+  if (pago && !pago.mpPaymentId) {
+    return <span className={note}>Seña registrada por el club: para cancelar escribile al club.</span>;
+  }
+  return (
+    <CancelarTurno
+      id={booking.id}
+      senaCents={pago ? pago.amountCents : null}
+      limitHours={CANCEL_LIMIT_HOURS}
+      action={cancelarMiTurno}
+    />
   );
 }

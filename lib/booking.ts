@@ -124,12 +124,13 @@ export async function loadDaySlots(
       recurring: recurring
         .filter((r) => r.courtId === court.id)
         .map((r) => ({
+          id: r.id,
           startMinutes: r.startMinutes,
           endMinutes: r.endMinutes,
           label:
             r.kind === "CLASS"
-              ? `${r.customerName}${r.instructor ? ` · ${r.instructor}` : ""} (clase fija)`
-              : `${r.customerName} (fijo)`,
+              ? `${r.customerName}${r.instructor ? ` · ${r.instructor}` : ""}`
+              : r.customerName,
           kind: r.kind,
         })),
     });

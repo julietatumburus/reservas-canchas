@@ -211,3 +211,26 @@ export async function probarMail(): Promise<MailTestState> {
   if (r.ok) return { ok: true, msg: `Resend lo aceptó (id ${r.id ?? "?"}). Revisá tu bandeja (y spam).` };
   return { ok: false, msg: `${r.status ? `Resend respondió ${r.status}: ` : ""}${r.error}` };
 }
+
+/** SUPERADMIN edita los datos del club (nombre, dirección, ciudad, teléfono). */
+export async function editarDatosClub(formData: FormData) {
+  const admin = await requireSuperadmin();
+  const clubId = String(formData.get("clubId") ?? "");
+  const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const opt = (k: string, max: number) => String(formData.get(k) ?? "").trim().slice(0, max) || null;
+
+  const club = await prisma.club.findUnique({ where: { id: clubId }, select: { name: true, slug: true } });
+  if (!club) return;
+  if (name.length < 2) redirect(`/admin/clubes/${clubId}?error=nombre`);
+
+  await prisma.club.update({
+    where: { id: clubId },
+    data: { name, address: opt("address", 120), city: opt("city", 60), phone: opt("phone", 30) },
+  });
+  if (club.name !== name) {
+    await audit(admin, "CLUB_RENAME", null, { clubId, antes: club.name, ahora: name });
+  }
+  revalidatePath("/admin");
+  revalidatePath(`/club/${club.slug}`, "layout");
+  redirect(`/admin/clubes/${clubId}?guardado=1`);
+}

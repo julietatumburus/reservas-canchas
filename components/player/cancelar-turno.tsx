@@ -20,6 +20,7 @@ export function CancelarTurno({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [done, setDone] = useState<string | null>(null);
 
   function confirmar() {
     setError(null);
@@ -31,8 +32,8 @@ export function CancelarTurno({
         setError(res.error);
         return;
       }
-      setOpen(false);
-      if (res?.aviso) window.alert(res.aviso);
+      if (res?.aviso) setDone(res.aviso);
+      else setOpen(false);
     });
   }
 
@@ -48,12 +49,35 @@ export function CancelarTurno({
       {open && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:items-center"
-          onClick={() => !pending && setOpen(false)}
+          onClick={() => {
+            if (pending) return;
+            setDone(null);
+            setOpen(false);
+          }}
         >
           <div
             className="w-full max-w-sm rounded-2xl border border-white/10 bg-bg-soft p-5 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
+            {done ? (
+              <div className="text-center">
+                <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/15 text-xl text-emerald-300">
+                  ✓
+                </span>
+                <p className="mt-3 text-sm text-slate-200">{done}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDone(null);
+                    setOpen(false);
+                  }}
+                  className="mt-4 w-full rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/15"
+                >
+                  Listo
+                </button>
+              </div>
+            ) : (
+              <>
             <p className="text-base font-semibold text-white">¿Cancelar este turno?</p>
             <p className="mt-2 text-sm text-slate-300">
               {senaCents ? (
@@ -90,6 +114,8 @@ export function CancelarTurno({
             <p className="mt-3 text-center text-[11px] text-slate-500">
               Se puede cancelar hasta {limitHours} h antes del turno.
             </p>
+              </>
+            )}
           </div>
         </div>
       )}

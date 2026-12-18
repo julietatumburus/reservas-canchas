@@ -10,6 +10,7 @@ import {
   reenviarInvitacion,
   cambiarEstadoSuscripcion,
   cambiarMediosPago,
+  editarDatosClub,
 } from "../../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ConfirmForm } from "@/components/ui/confirm-form";
@@ -25,7 +26,7 @@ export default async function ClubDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ creado?: string; invitado?: string; mail?: string; error?: string }>;
+  searchParams: Promise<{ creado?: string; invitado?: string; mail?: string; error?: string; guardado?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -88,6 +89,53 @@ export default async function ClubDetailPage({
           El email no es válido.
         </p>
       )}
+
+      {sp.guardado && (
+        <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
+          ✓ Datos del club guardados.
+        </p>
+      )}
+      {sp.error === "nombre" && (
+        <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          El nombre tiene que tener al menos 2 letras.
+        </p>
+      )}
+
+      {/* Datos del club */}
+      <section className="rounded-2xl border border-white/8 bg-surface/50 p-5">
+        <p className="text-sm font-semibold text-white">Datos del club</p>
+        <p className="mt-1 text-xs text-slate-400">
+          El nombre se ve en la página de reservas, el panel y los mails. El link del club
+          ({club.slug}) no cambia.
+        </p>
+        <form action={editarDatosClub} className="mt-4 grid gap-3 sm:grid-cols-2">
+          <input type="hidden" name="clubId" value={club.id} />
+          <label className="block text-xs text-slate-400 sm:col-span-2">
+            Nombre
+            <input name="name" required minLength={2} maxLength={80} defaultValue={club.name} className={inputClass + " mt-1 w-full"} />
+          </label>
+          <label className="block text-xs text-slate-400">
+            Dirección (opcional)
+            <input name="address" maxLength={120} defaultValue={club.address ?? ""} className={inputClass + " mt-1 w-full"} />
+          </label>
+          <label className="block text-xs text-slate-400">
+            Ciudad (opcional)
+            <input name="city" maxLength={60} defaultValue={club.city ?? ""} className={inputClass + " mt-1 w-full"} />
+          </label>
+          <label className="block text-xs text-slate-400">
+            Teléfono (opcional)
+            <input name="phone" type="tel" maxLength={30} defaultValue={club.phone ?? ""} className={inputClass + " mt-1 w-full"} />
+          </label>
+          <div className="flex items-end">
+            <SubmitButton
+              pendingText="Guardando…"
+              className="rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2 text-sm font-semibold text-[#06121f]"
+            >
+              Guardar datos
+            </SubmitButton>
+          </div>
+        </form>
+      </section>
 
       {/* Suscripción */}
       <section className="rounded-2xl border border-white/8 bg-surface/50 p-5">

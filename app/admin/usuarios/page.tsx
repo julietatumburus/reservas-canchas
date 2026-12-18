@@ -299,6 +299,8 @@ const ACCIONES: Record<string, string> = {
   CLUB_INVITE_CREATE: "Creó invitación de club",
   CLUB_INVITE_REVOKE: "Revocó invitación",
   CLUB_CREATE: "Creó un club",
+  CLUB_RENAME: "Cambió el nombre de un club",
+  DEPOSIT_REFUND: "Devolvió una seña",
   MEMBER_INVITE: "Invitó al club a",
   MEMBER_INVITE_RESEND: "Reenvió invitación a",
 };

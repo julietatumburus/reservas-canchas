@@ -506,6 +506,7 @@ function LiberarButton({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [done, setDone] = useState<string | null>(null);
   const conSena = depositPaidCents !== undefined && depositPaidCents > 0;
 
   function liberar(devolver: boolean) {
@@ -520,8 +521,8 @@ function LiberarButton({
         setError(res.error);
         return;
       }
-      setOpen(false);
-      if (res && res.aviso) window.alert(res.aviso);
+      if (res && res.aviso) setDone(res.aviso);
+      else setOpen(false);
     });
   }
 
@@ -540,12 +541,35 @@ function LiberarButton({
       {open && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => !pending && setOpen(false)}
+          onClick={() => {
+            if (pending) return;
+            setDone(null);
+            setOpen(false);
+          }}
         >
           <div
             className="w-full max-w-sm rounded-2xl border border-white/10 bg-bg-soft p-5 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
+            {done ? (
+              <div className="text-center">
+                <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/15 text-xl text-emerald-300">
+                  ✓
+                </span>
+                <p className="mt-3 text-sm text-slate-200">{done}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDone(null);
+                    setOpen(false);
+                  }}
+                  className="mt-4 w-full rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/15"
+                >
+                  Listo
+                </button>
+              </div>
+            ) : (
+              <>
             <p className="text-sm font-semibold text-white">¿Liberar este turno?</p>
             <p className="mt-0.5 text-xs text-slate-400">{label}</p>
             <p className="mt-3 text-sm text-slate-300">
@@ -603,6 +627,8 @@ function LiberarButton({
                 No, dejarlo como está
               </button>
             </div>
+              </>
+            )}
           </div>
         </div>
       )}

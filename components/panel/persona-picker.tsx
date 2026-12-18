@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-type Persona = { id: string; name: string; phone: string | null; type: "ALUMNO" | "JUGADOR"; usaApp?: boolean };
+type Persona = { id: string; name: string; phone: string | null; type: "ALUMNO" | "JUGADOR" };
 
 /**
  * Campos "Nombre" + "Teléfono" con buscador de la base de alumnos y jugadores.
@@ -146,7 +146,7 @@ export function PersonaPicker({
                       p.type === "JUGADOR" ? "bg-brand-500/20 text-brand-200" : "bg-violet-500/20 text-violet-200",
                     ].join(" ")}
                   >
-                    {p.type === "JUGADOR" ? "jugador" : p.usaApp ? "alumno · app" : "alumno"}
+                    {p.type === "JUGADOR" ? "jugador" : "alumno"}
                   </span>
                 </button>
               ))}

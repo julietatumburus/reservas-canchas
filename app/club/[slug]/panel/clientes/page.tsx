@@ -31,8 +31,7 @@ export default async function AlumnosJugadoresPage({
 
   const where = {
     clubId: club.id,
-    // Jugadores = todos los que usan la app (incluye alumnos que también reservan).
-    ...(tipo === "ALUMNO" ? { type: "ALUMNO" as const } : tipo === "JUGADOR" ? { userId: { not: null } } : {}),
+    ...(tipo ? { type: tipo as "ALUMNO" | "JUGADOR" } : {}),
     ...(q
       ? {
           OR: [
@@ -49,11 +48,10 @@ export default async function AlumnosJugadoresPage({
       where,
       orderBy: { name: "asc" },
       take: 300,
-      select: { id: true, name: true, phone: true, type: true, userId: true, _count: { select: { recurring: true } } },
+      select: { id: true, name: true, phone: true, type: true, _count: { select: { recurring: true } } },
     }),
     prisma.customer.groupBy({ by: ["type"], where: { clubId: club.id }, _count: true }),
   ]);
-  const usanApp = await prisma.customer.count({ where: { clubId: club.id, userId: { not: null } } });
   const stats = await prisma.booking.groupBy({
     by: ["customerId"],
     where: {
@@ -67,7 +65,7 @@ export default async function AlumnosJugadoresPage({
   });
   const byId = new Map(stats.map((s) => [s.customerId, s]));
   const nAlumnos = totales.find((t) => t.type === "ALUMNO")?._count ?? 0;
-  const nJugadores = usanApp;
+  const nJugadores = totales.find((t) => t.type === "JUGADOR")?._count ?? 0;
 
   const href = (t: string) => {
     const u = new URLSearchParams();
@@ -81,8 +79,8 @@ export default async function AlumnosJugadoresPage({
     <div>
       <h1 className="text-2xl font-bold tracking-tight text-white">Alumnos y jugadores</h1>
       <p className="mt-1 text-sm text-slate-400">
-        <b className="text-slate-200">Alumnos</b>: los que cargás vos (clases, turnos fijos, reservas a mano).{" "}
-        <b className="text-slate-200">Jugadores</b>: los que tienen cuenta y reservan desde la app (se suman solos). Si un alumno se registra con el mismo email o nombre, queda una sola ficha con las dos etiquetas.
+        <b className="text-slate-200">Alumnos</b>: los que carga el club o la profe para sus clases y turnos.{" "}
+        <b className="text-slate-200">Jugadores</b>: los que se dan de alta en la app (se suman solos).
       </p>
 
       <div className="mt-5 grid grid-cols-2 gap-3 sm:max-w-md">
@@ -152,16 +150,14 @@ export default async function AlumnosJugadoresPage({
                 <Link href={`/club/${slug}/panel/clientes/${p.id}`} className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 font-medium text-white">
                     <span className="truncate">{p.name}</span>
-                    {p.type === "ALUMNO" && (
-                      <span className="rounded-md bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-violet-200">
-                        alumno
-                      </span>
-                    )}
-                    {p.userId && (
-                      <span className="rounded-md bg-brand-500/20 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-brand-200">
-                        {p.type === "ALUMNO" ? "usa la app" : "jugador"}
-                      </span>
-                    )}
+                    <span
+                      className={[
+                        "rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
+                        p.type === "JUGADOR" ? "bg-brand-500/20 text-brand-200" : "bg-violet-500/20 text-violet-200",
+                      ].join(" ")}
+                    >
+                      {p.type === "JUGADOR" ? "jugador" : "alumno"}
+                    </span>
                     {p._count.recurring > 0 && (
                       <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-300">
                         turno fijo

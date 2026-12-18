@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { DAYS, minutesToTime, formatCents } from "@/lib/slots";
 import { todayInTz, dateOnlyUtc } from "@/lib/availability";
 import { TurnoFijoForm } from "@/components/panel/turno-fijo-form";
-import { crearTurnoFijo, borrarTurnoFijo } from "../../actions";
+import { crearTurnoFijo, borrarTurnoFijo, buscarPersonas } from "../../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ConfirmForm } from "@/components/ui/confirm-form";
 
@@ -63,6 +63,7 @@ export default async function TurnosFijosPage({
             courts={courts}
             today={today}
             crearAction={crearTurnoFijo}
+            buscarAction={buscarPersonas}
           />
         </div>
       )}

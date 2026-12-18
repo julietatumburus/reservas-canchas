@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { DAYS } from "@/lib/slots";
 import { MoneyInput } from "@/components/ui/money-input";
+import { PersonaPicker } from "@/components/panel/persona-picker";
+import type { PersonaLite } from "@/lib/customers";
 
 type Result = { error?: string };
 
@@ -16,6 +18,7 @@ export function EditarFijoForm({
   fijo,
   courts,
   action,
+  buscarAction,
 }: {
   slug: string;
   fijo: {
@@ -27,6 +30,7 @@ export function EditarFijoForm({
     duration: number;
     customerName: string;
     customerPhone: string;
+    customerId: string;
     instructor: string;
     notes: string;
     pricePesos: number;
@@ -34,6 +38,7 @@ export function EditarFijoForm({
   };
   courts: { id: string; name: string }[];
   action: (fd: FormData) => Promise<Result>;
+  buscarAction: (slug: string, q: string) => Promise<PersonaLite[]>;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -59,22 +64,16 @@ export function EditarFijoForm({
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={fijo.id} />
 
-      <label className={labelClass}>
-        {fijo.kind === "CLASS" ? "Alumno / nombre de la clase" : "Nombre del cliente"}
-        <input name="customerName" required defaultValue={fijo.customerName} className={inputClass + " mt-1"} />
-      </label>
-
-      <label className={labelClass}>
-        Teléfono (opcional)
-        <input
-          name="customerPhone"
-          type="tel"
-          inputMode="tel"
-          defaultValue={fijo.customerPhone}
-          placeholder="381 555 5555"
-          className={inputClass + " mt-1"}
-        />
-      </label>
+      <PersonaPicker
+        slug={slug}
+        search={buscarAction}
+        label={fijo.kind === "CLASS" ? "Alumno / grupo" : "Alumno o jugador"}
+        defaultName={fijo.customerName}
+        defaultPhone={fijo.customerPhone}
+        defaultId={fijo.customerId}
+        inputClass={inputClass}
+        labelClass="flex flex-col gap-1 text-xs font-medium text-slate-400"
+      />
 
       {fijo.kind === "CLASS" && (
         <label className={labelClass}>

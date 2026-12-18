@@ -126,7 +126,7 @@ export default async function PanelHome({
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <AccesoCard href={`/club/${slug}/panel/reservas`} icon={<CalendarIcon width={20} height={20} />} title="Reservas" sub="Agenda y turnos fijos" tone="accent" />
         <AccesoCard href={`/club/${slug}/panel/canchas`} icon={<BoltIcon width={20} height={20} />} title="Canchas" sub="Dar de alta y editar" tone="brand" />
-        <AccesoCard href={`/club/${slug}/panel/clientes`} icon={<UsersIcon width={20} height={20} />} title="Clientes" sub="Historial y recurrencia" tone="brand" />
+        <AccesoCard href={`/club/${slug}/panel/clientes`} icon={<UsersIcon width={20} height={20} />} title="Alumnos y jugadores" sub="Base del club e historial" tone="brand" />
       </div>
 
       {/* Tops */}

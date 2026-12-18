@@ -2,150 +2,189 @@ import Link from "next/link";
 import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/slots";
+import { digits } from "@/lib/customers";
+import { crearPersona } from "../actions";
+import { PersonaForm } from "@/components/panel/persona-form";
 
 const fmtFecha = (d: Date, tz: string) =>
-  new Intl.DateTimeFormat("es-AR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
-    timeZone: tz,
-  }).format(d);
+  new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: tz }).format(d);
 
-type ClienteAgg = {
-  nombre: string;
-  telefono: string;
-  reservas: number;
-  totalGastadoCents: number;
-  ultimaReserva: Date;
-};
+const FILTROS = [
+  { v: "", label: "Todos" },
+  { v: "alumnos", label: "Alumnos" },
+  { v: "jugadores", label: "Jugadores" },
+] as const;
 
-export default async function ClientesPage({
+export default async function AlumnosJugadoresPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ q?: string; tipo?: string }>;
 }) {
   const { slug } = await params;
   const { club } = await requireClubAccess(slug);
+  const sp = await searchParams;
+  const q = (sp.q ?? "").trim().slice(0, 60);
+  const tipo = sp.tipo === "alumnos" ? "ALUMNO" : sp.tipo === "jugadores" ? "JUGADOR" : null;
+  const d = digits(q);
 
-  const bookings = await prisma.booking.findMany({
-    where: { clubId: club.id, status: { not: "CANCELLED" } },
-    select: {
-      startTime: true,
-      customerName: true,
-      customerPhone: true,
-      priceCents: true,
-      status: true,
+  const where = {
+    clubId: club.id,
+    ...(tipo ? { type: tipo as "ALUMNO" | "JUGADOR" } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" as const } },
+            { email: { contains: q, mode: "insensitive" as const } },
+            ...(d && d.length >= 3 ? [{ phoneDigits: { contains: d } }] : []),
+          ],
+        }
+      : {}),
+  };
+
+  const [personas, totales] = await Promise.all([
+    prisma.customer.findMany({
+      where,
+      orderBy: { name: "asc" },
+      take: 300,
+      select: { id: true, name: true, phone: true, type: true, _count: { select: { recurring: true } } },
+    }),
+    prisma.customer.groupBy({ by: ["type"], where: { clubId: club.id }, _count: true }),
+  ]);
+  const stats = await prisma.booking.groupBy({
+    by: ["customerId"],
+    where: {
+      clubId: club.id,
+      customerId: { in: personas.map((p) => p.id) },
+      status: { in: ["CONFIRMED", "COMPLETED"] },
     },
-    orderBy: { startTime: "desc" },
+    _count: true,
+    _sum: { priceCents: true },
+    _max: { startTime: true },
   });
+  const byId = new Map(stats.map((s) => [s.customerId, s]));
+  const nAlumnos = totales.find((t) => t.type === "ALUMNO")?._count ?? 0;
+  const nJugadores = totales.find((t) => t.type === "JUGADOR")?._count ?? 0;
 
-  // Agrupar por nombre + teléfono normalizado.
-  const map = new Map<string, ClienteAgg>();
-  for (const b of bookings) {
-    const nombre = (b.customerName ?? "").trim();
-    if (!nombre) continue;
-    const telefono = (b.customerPhone ?? "").trim();
-    const key = `${nombre.toLowerCase()}|${telefono}`;
-    const cuentaPlata = b.status === "CONFIRMED" ? b.priceCents : 0;
-    const prev = map.get(key);
-    if (prev) {
-      prev.reservas += 1;
-      prev.totalGastadoCents += cuentaPlata;
-      if (b.startTime > prev.ultimaReserva) prev.ultimaReserva = b.startTime;
-    } else {
-      map.set(key, {
-        nombre,
-        telefono,
-        reservas: 1,
-        totalGastadoCents: cuentaPlata,
-        ultimaReserva: b.startTime,
-      });
-    }
-  }
-  const clientes = [...map.values()].sort(
-    (a, b) => b.ultimaReserva.getTime() - a.ultimaReserva.getTime(),
-  );
-
-  const totalReservas = bookings.length;
-  const totalClientes = clientes.length;
+  const href = (t: string) => {
+    const u = new URLSearchParams();
+    if (q) u.set("q", q);
+    if (t) u.set("tipo", t);
+    const s = u.toString();
+    return `/club/${slug}/panel/clientes${s ? `?${s}` : ""}`;
+  };
 
   return (
     <div>
-      <h1 className="text-2xl font-bold tracking-tight text-white">Clientes</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-white">Alumnos y jugadores</h1>
       <p className="mt-1 text-sm text-slate-400">
-        Historial de clientes derivado de las reservas del club.
+        <b className="text-slate-200">Alumnos</b>: los que cargás vos (clases, turnos fijos, reservas a mano).{" "}
+        <b className="text-slate-200">Jugadores</b>: los que reservan solos desde la app (se suman automáticamente).
       </p>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="rounded-2xl border border-white/8 bg-surface/50 p-5">
-          <p className="text-3xl font-bold text-white">{totalClientes}</p>
-          <p className="mt-1 text-sm text-slate-400">Clientes distintos</p>
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:max-w-md">
+        <div className="rounded-2xl border border-white/8 bg-surface/50 p-4">
+          <p className="text-2xl font-bold text-white">{nAlumnos}</p>
+          <p className="text-xs text-slate-400">Alumnos</p>
         </div>
-        <div className="rounded-2xl border border-white/8 bg-surface/50 p-5">
-          <p className="text-3xl font-bold text-white">{totalReservas}</p>
-          <p className="mt-1 text-sm text-slate-400">Reservas totales</p>
+        <div className="rounded-2xl border border-white/8 bg-surface/50 p-4">
+          <p className="text-2xl font-bold text-white">{nJugadores}</p>
+          <p className="text-xs text-slate-400">Jugadores</p>
         </div>
       </div>
 
-      <div className="mt-6">
-        {clientes.length === 0 ? (
+      <details className="group mt-5 rounded-2xl border border-brand-400/20 bg-brand-500/5 p-4 open:pb-5">
+        <summary className="cursor-pointer list-none text-sm font-semibold text-white">
+          <span className="mr-1 inline-block transition-transform group-open:rotate-45">+</span> Nuevo alumno
+        </summary>
+        <div className="mt-4">
+          <PersonaForm slug={slug} action={crearPersona} submitLabel="Agregar alumno" />
+        </div>
+      </details>
+
+      <form className="mt-5 flex gap-2">
+        {tipo && <input type="hidden" name="tipo" value={sp.tipo} />}
+        <input
+          name="q"
+          defaultValue={q}
+          placeholder="Buscar por nombre, teléfono o email"
+          className="min-w-0 flex-1 rounded-xl border border-white/15 bg-surface px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-400 focus:outline-none"
+        />
+        <button className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-slate-200 hover:bg-white/5">
+          Buscar
+        </button>
+      </form>
+      <div className="mt-3 flex gap-2">
+        {FILTROS.map((f) => {
+          const on = f.v === (tipo ? sp.tipo : "");
+          return (
+            <Link
+              key={f.v}
+              href={href(f.v)}
+              className={[
+                "rounded-full border px-3.5 py-1.5 text-sm",
+                on ? "border-brand-400/50 bg-brand-500/20 text-white" : "border-white/10 text-slate-300 hover:bg-white/5",
+              ].join(" ")}
+            >
+              {f.label}
+            </Link>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 space-y-2">
+        {personas.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-white/10 bg-surface/30 px-5 py-8 text-center text-sm text-slate-400">
-            Todavía no hay clientes con reservas.
+            {q ? "No encontramos a nadie con esa búsqueda." : "Todavía no hay nadie cargado."}
           </p>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-white/8 bg-surface/50">
-            <table className="w-full text-sm">
-              <thead className="border-b border-white/8 bg-white/[0.02] text-xs uppercase tracking-wide text-slate-400">
-                <tr>
-                  <th className="px-5 py-3 text-left font-medium">Cliente</th>
-                  <th className="px-5 py-3 text-left font-medium">Teléfono</th>
-                  <th className="px-5 py-3 text-right font-medium">Reservas</th>
-                  <th className="px-5 py-3 text-right font-medium">Última</th>
-                  <th className="px-5 py-3 text-right font-medium">Total gastado</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {clientes.map((c) => (
-                  <tr
-                    key={`${c.nombre}|${c.telefono}`}
-                    className="border-t border-white/5 text-slate-200 hover:bg-white/[0.02]"
+          personas.map((p) => {
+            const st = byId.get(p.id);
+            const wa = digits(p.phone);
+            return (
+              <div
+                key={p.id}
+                className="flex items-center gap-3 rounded-2xl border border-white/8 bg-surface/50 px-4 py-3"
+              >
+                <Link href={`/club/${slug}/panel/clientes/${p.id}`} className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2 font-medium text-white">
+                    <span className="truncate">{p.name}</span>
+                    <span
+                      className={[
+                        "rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
+                        p.type === "JUGADOR" ? "bg-brand-500/20 text-brand-200" : "bg-violet-500/20 text-violet-200",
+                      ].join(" ")}
+                    >
+                      {p.type === "JUGADOR" ? "jugador" : "alumno"}
+                    </span>
+                    {p._count.recurring > 0 && (
+                      <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-300">
+                        turno fijo
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-slate-400">
+                    {p.phone ?? "sin teléfono"}
+                    {st ? ` · ${st._count} reserva${st._count === 1 ? "" : "s"} · ${formatCents(st._sum.priceCents ?? 0)}` : ""}
+                    {st?._max.startTime ? ` · última ${fmtFecha(st._max.startTime, club.timezone)}` : ""}
+                  </p>
+                </Link>
+                {wa && (
+                  <a
+                    href={`https://wa.me/${wa}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/5"
                   >
-                    <td className="px-5 py-3 font-medium text-white">{c.nombre}</td>
-                    <td className="px-5 py-3 text-slate-300">
-                      {c.telefono || <span className="text-slate-500">—</span>}
-                    </td>
-                    <td className="px-5 py-3 text-right">{c.reservas}</td>
-                    <td className="px-5 py-3 text-right text-slate-300">
-                      {fmtFecha(c.ultimaReserva, club.timezone)}
-                    </td>
-                    <td className="px-5 py-3 text-right text-brand-200">
-                      {formatCents(c.totalGastadoCents)}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      {c.telefono && (
-                        <a
-                          href={`https://wa.me/${c.telefono.replace(/[^\d]/g, "")}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-md border border-white/15 px-2.5 py-1 text-xs text-slate-200 hover:bg-white/5"
-                        >
-                          WhatsApp
-                        </a>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    WhatsApp
+                  </a>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
-
-      <p className="mt-6 text-xs text-slate-500">
-        ¿Falta un cliente? Aparecen cuando cargás una reserva manual (o el jugador
-        reserva online). <Link href={`/club/${slug}/panel/reservas`} className="text-brand-300 hover:underline">Ir a la agenda</Link>.
-      </p>
     </div>
   );
 }

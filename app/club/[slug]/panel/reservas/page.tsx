@@ -8,6 +8,7 @@ import {
   crearReservaManual,
   cancelarReserva,
   confirmarPagoReserva,
+  buscarPersonas,
 } from "../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 
@@ -110,6 +111,7 @@ export default async function ReservasPage({
           crearAction={crearReservaManual}
           cancelarAction={cancelarReserva}
           confirmarPagoAction={confirmarPagoReserva}
+          buscarAction={buscarPersonas}
         />
       )}
     </div>

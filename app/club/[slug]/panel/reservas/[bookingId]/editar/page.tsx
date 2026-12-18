@@ -4,7 +4,8 @@ import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { utcToLocalMinutes } from "@/lib/availability";
 import { minutesToTime, formatCents } from "@/lib/slots";
-import { editarReserva, agregarAlumno, quitarAlumno } from "../../../actions";
+import { editarReserva, agregarAlumno, quitarAlumno, buscarPersonas } from "../../../actions";
+import { PersonaPicker } from "@/components/panel/persona-picker";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ConfirmForm } from "@/components/ui/confirm-form";
 
@@ -95,6 +96,8 @@ export default async function EditarReservaPage({
           </label>
         )}
 
+        {grupal || booking.userId ? (
+          <>
         <label className="block text-xs text-slate-400">
           {grupal ? "Nombre de la clase" : esClase ? "Alumno" : "Nombre del cliente"}
           <input
@@ -114,6 +117,27 @@ export default async function EditarReservaPage({
             className={inputClass + " mt-1"}
           />
         </label>
+          </>
+        ) : (
+          <PersonaPicker
+            slug={slug}
+            search={buscarPersonas}
+            label={esClase ? "Alumno" : "Alumno o jugador"}
+            defaultName={booking.customerName ?? ""}
+            defaultPhone={booking.customerPhone ?? ""}
+            defaultId={booking.customerId ?? ""}
+            inputClass={inputClass}
+            labelClass="flex flex-col gap-1 text-xs text-slate-400"
+          />
+        )}
+        {booking.customerId && (
+          <Link
+            href={`/club/${slug}/panel/clientes/${booking.customerId}`}
+            className="inline-block text-xs text-brand-300 hover:underline"
+          >
+            Ver ficha de {booking.customerName ?? "la persona"} →
+          </Link>
+        )}
 
         {grupal ? (
           <div className="grid grid-cols-2 gap-3">
@@ -231,20 +255,23 @@ export default async function EditarReservaPage({
             <form action={agregarAlumno} className="mt-4 grid grid-cols-2 gap-2">
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="bookingId" value={bookingId} />
-              <input
-                name="name"
-                required
-                placeholder="Nombre del alumno"
-                className={inputClass + " col-span-2"}
+              <PersonaPicker
+                key={booking.attendees.length}
+                slug={slug}
+                search={buscarPersonas}
+                label="Alumno"
+                nameField="name"
+                phoneField="phone"
+                inputClass={inputClass}
+                labelClass="col-span-2 flex flex-col gap-1 text-xs text-slate-400"
               />
-              <input name="phone" placeholder="Teléfono (opcional)" className={inputClass} />
               <input
                 type="number"
                 name="price"
                 min={0}
                 step={1}
                 defaultValue={Math.round((booking.unitPriceCents ?? 0) / 100)}
-                className={inputClass}
+                className={inputClass + " col-span-2"}
                 aria-label="Precio que paga ($)"
               />
               <SubmitButton

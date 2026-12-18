@@ -4,11 +4,14 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { formatCents } from "@/lib/slots";
 import type { AgendaSlot } from "@/lib/availability";
+import type { PersonaLite as Persona } from "@/lib/customers";
+import { PersonaPicker } from "@/components/panel/persona-picker";
 
 type Court = { id: string; name: string };
 type ReservaResult = { error?: string };
 type LiberarResult = { error?: string; aviso?: string } | void;
 type CancelarAction = (fd: FormData) => Promise<LiberarResult>;
+type BuscarAction = (slug: string, q: string) => Promise<Persona[]>;
 
 export function AgendaGrid({
   slug,
@@ -19,6 +22,7 @@ export function AgendaGrid({
   crearAction,
   cancelarAction,
   confirmarPagoAction,
+  buscarAction,
 }: {
   slug: string;
   date: string;
@@ -28,6 +32,7 @@ export function AgendaGrid({
   crearAction: (fd: FormData) => Promise<ReservaResult>;
   cancelarAction: CancelarAction;
   confirmarPagoAction: (fd: FormData) => Promise<void> | void;
+  buscarAction: BuscarAction;
 }) {
   const [sel, setSel] = useState<{ court: Court; slot: AgendaSlot } | null>(null);
   // En el celular se ve una cancha por vez (pestañas); en pantallas grandes, todas.
@@ -115,6 +120,7 @@ export function AgendaGrid({
           court={sel.court}
           slot={sel.slot}
           crearAction={crearAction}
+          buscarAction={buscarAction}
           onClose={() => setSel(null)}
         />
       )}
@@ -262,6 +268,7 @@ function NuevaReservaModal({
   court,
   slot,
   crearAction,
+  buscarAction,
   onClose,
 }: {
   slug: string;
@@ -269,6 +276,7 @@ function NuevaReservaModal({
   court: Court;
   slot: AgendaSlot;
   crearAction: (fd: FormData) => Promise<ReservaResult>;
+  buscarAction: BuscarAction;
   onClose: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -371,16 +379,25 @@ function NuevaReservaModal({
             </>
           )}
 
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
-            {grupal ? "Nombre de la clase" : kind === "CLASS" ? "Alumno" : "Cliente"}
-            <input
-              name="customerName"
-              required
-              autoFocus
-              placeholder={grupal ? "Ej. Clase grupal intermedios" : "Nombre y apellido"}
-              className={inputClass}
+          {grupal ? (
+            <label className="flex flex-col gap-1 text-xs text-slate-400">
+              Nombre de la clase
+              <input
+                name="customerName"
+                required
+                autoFocus
+                placeholder="Ej. Clase grupal intermedios"
+                className={inputClass}
+              />
+            </label>
+          ) : (
+            <PersonaPicker
+              slug={slug}
+              search={buscarAction}
+              label={kind === "CLASS" ? "Alumno" : "Alumno o jugador"}
+              inputClass={inputClass}
             />
-          </label>
+          )}
 
           {grupal ? (
             <div className="grid grid-cols-2 gap-3">
@@ -413,10 +430,6 @@ function NuevaReservaModal({
             </div>
           ) : (
             <>
-              <label className="flex flex-col gap-1 text-xs text-slate-400">
-                Teléfono (opcional)
-                <input name="customerPhone" placeholder="11 5555 5555" className={inputClass} />
-              </label>
               <label className="flex flex-col gap-1 text-xs text-slate-400">
                 {kind === "CLASS" ? "Precio de la clase ($)" : "Precio ($)"}
                 <input

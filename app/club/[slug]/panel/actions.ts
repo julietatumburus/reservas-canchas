@@ -16,6 +16,7 @@ import { validarSlot, purgeExpiredPending } from "@/lib/booking";
 import { disconnectClubMp, getClubMpToken } from "@/lib/mercadopago";
 import { refundMpPayment } from "@/lib/payments";
 import { audit } from "@/lib/audit";
+import { resolveCustomer, searchCustomers, digits, type PersonaLite } from "@/lib/customers";
 import { sendBookingConfirmedEmails } from "@/lib/email";
 import { after } from "next/server";
 
@@ -367,6 +368,16 @@ export async function crearReservaManual(
 
   await purgeExpiredPending(courtId);
 
+  // Alumno/jugador de la base (las clases grupales llevan nombre de clase).
+  const customerId = grupal
+    ? null
+    : await resolveCustomer({
+        clubId: club.id,
+        customerId: String(formData.get("customerId") ?? "") || null,
+        name: customerName,
+        phone: customerPhone,
+      });
+
   try {
     await prisma.booking.create({
       data: {
@@ -378,6 +389,7 @@ export async function crearReservaManual(
         priceCents,
         customerName,
         customerPhone: customerPhone || null,
+        customerId,
         kind,
         instructor: kind === "CLASS" ? instructor : null,
         capacity,
@@ -474,10 +486,20 @@ export async function editarReserva(formData: FormData) {
 
   const booking = await prisma.booking.findFirst({
     where: { id: bookingId, clubId: club.id },
-    select: { kind: true, capacity: true },
+    select: { kind: true, capacity: true, userId: true },
   });
   if (!booking) return;
   const grupal = booking.kind === "CLASS" && booking.capacity !== null;
+  // Reservas online quedan con su jugador; las cargadas a mano se vinculan.
+  const customerId =
+    grupal || booking.userId
+      ? undefined
+      : await resolveCustomer({
+          clubId: club.id,
+          customerId: String(formData.get("customerId") ?? "") || null,
+          name: customerName,
+          phone: customerPhone,
+        });
   const unitPesos = Math.max(0, Math.round(Number(formData.get("unitPrice") ?? 0)));
   const capRaw = Math.round(Number(formData.get("capacity") ?? 0));
 
@@ -487,6 +509,7 @@ export async function editarReserva(formData: FormData) {
       customerName,
       customerPhone,
       notes,
+      ...(customerId !== undefined ? { customerId } : {}),
       ...(booking.kind === "CLASS" ? { instructor } : {}),
       // En una clase grupal el precio total es la suma de los alumnos.
       ...(grupal
@@ -531,8 +554,14 @@ export async function agregarAlumno(formData: FormData) {
   });
   if (!clase || clase._count.attendees >= (clase.capacity ?? 0)) return;
 
+  const customerId = await resolveCustomer({
+    clubId: club.id,
+    customerId: String(formData.get("customerId") ?? "") || null,
+    name,
+    phone,
+  });
   await prisma.classAttendee.create({
-    data: { bookingId, name, phone, priceCents: pesos * 100 },
+    data: { bookingId, name, phone, priceCents: pesos * 100, customerId },
   });
   await recalcularClase(bookingId, club.id);
   revalidatePath(`/club/${slug}/panel/reservas`);
@@ -619,9 +648,17 @@ export async function crearTurnoFijo(
   });
   if (!court) return { error: "Cancha no encontrada." };
 
+  const customerId = await resolveCustomer({
+    clubId: club.id,
+    customerId: String(formData.get("customerId") ?? "") || null,
+    name: customerName,
+    phone: customerPhone,
+  });
+
   await prisma.recurringBooking.create({
     data: {
       clubId: club.id,
+      customerId,
       courtId,
       dayOfWeek,
       startMinutes,
@@ -758,9 +795,17 @@ export async function editarTurnoFijo(formData: FormData): Promise<ReservaResult
   });
   if (choque) return { error: `Se pisa con el turno fijo de ${choque.customerName}.` };
 
+  const customerId = await resolveCustomer({
+    clubId: club.id,
+    customerId: String(formData.get("customerId") ?? "") || null,
+    name: customerName,
+    phone: customerPhone,
+  });
+
   await prisma.recurringBooking.update({
     where: { id: fijo.id },
     data: {
+      customerId,
       courtId,
       dayOfWeek,
       startMinutes,
@@ -776,4 +821,72 @@ export async function editarTurnoFijo(formData: FormData): Promise<ReservaResult
   revalidatePath(`/club/${slug}/panel/reservas/fijos`);
   revalidatePath(`/club/${slug}/panel/reservas`);
   return {};
+}
+
+
+// ---- Alumnos y jugadores ---------------------------------------------------
+
+/** Buscador del selector de personas (nombre o teléfono). */
+export async function buscarPersonas(slug: string, q: string): Promise<PersonaLite[]> {
+  const { club } = await requireClubAccess(slug);
+  return searchCustomers(club.id, String(q ?? ""));
+}
+
+function personaData(formData: FormData) {
+  const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const phone = String(formData.get("phone") ?? "").trim().slice(0, 30) || null;
+  const emailRaw = String(formData.get("email") ?? "").trim().toLowerCase().slice(0, 120);
+  const email = emailRaw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : null;
+  const notes = String(formData.get("notes") ?? "").trim().slice(0, 500) || null;
+  return { name, phone, phoneDigits: digits(phone), email, notes };
+}
+
+/** Alta de un alumno desde el panel. */
+export async function crearPersona(formData: FormData): Promise<ReservaResult> {
+  const slug = String(formData.get("slug"));
+  const { club } = await requireClubAccess(slug);
+  const data = personaData(formData);
+  if (data.name.length < 2) return { error: "Cargá el nombre." };
+  if (data.phoneDigits) {
+    const dup = await prisma.customer.findFirst({
+      where: { clubId: club.id, phoneDigits: data.phoneDigits },
+      select: { name: true },
+    });
+    if (dup) return { error: `Ese teléfono ya es de ${dup.name}.` };
+  }
+  await prisma.customer.create({ data: { ...data, clubId: club.id, type: "ALUMNO" } });
+  revalidatePath(`/club/${slug}/panel/clientes`);
+  return {};
+}
+
+/** Edita los datos de un alumno/jugador. */
+export async function editarPersona(formData: FormData): Promise<ReservaResult> {
+  const slug = String(formData.get("slug"));
+  const id = String(formData.get("id") ?? "");
+  const { club } = await requireClubAccess(slug);
+  const data = personaData(formData);
+  if (data.name.length < 2) return { error: "Cargá el nombre." };
+  const persona = await prisma.customer.findFirst({ where: { id, clubId: club.id }, select: { id: true } });
+  if (!persona) return { error: "No encontrado." };
+  if (data.phoneDigits) {
+    const dup = await prisma.customer.findFirst({
+      where: { clubId: club.id, phoneDigits: data.phoneDigits, id: { not: id } },
+      select: { name: true },
+    });
+    if (dup) return { error: `Ese teléfono ya es de ${dup.name}.` };
+  }
+  await prisma.customer.update({ where: { id }, data });
+  revalidatePath(`/club/${slug}/panel/clientes`);
+  revalidatePath(`/club/${slug}/panel/clientes/${id}`);
+  return {};
+}
+
+/** Borra de la base (sus reservas pasadas quedan con el nombre cargado). */
+export async function borrarPersona(formData: FormData) {
+  const slug = String(formData.get("slug"));
+  const id = String(formData.get("id") ?? "");
+  const { club } = await requireClubAccess(slug);
+  await prisma.customer.deleteMany({ where: { id, clubId: club.id } });
+  revalidatePath(`/club/${slug}/panel/clientes`);
+  redirect(`/club/${slug}/panel/clientes`);
 }

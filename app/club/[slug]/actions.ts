@@ -22,6 +22,7 @@ import {
   createMpPreference,
   buildWhatsappLink,
 } from "@/lib/payments";
+import { upsertJugador } from "@/lib/customers";
 
 export type ReservaResult = {
   error?: string;
@@ -109,6 +110,14 @@ export async function crearReservaJugador(
   const endUtc = localToUtc(dateStr, endMinutes, club.timezone);
   const depositCents = computeDeposit(priceCents, club);
 
+  // El jugador queda en la base de alumnos y jugadores del club.
+  const customerId = await upsertJugador({
+    clubId: club.id,
+    userId: session.user.id,
+    name: session.user.name,
+    email: session.user.email,
+  });
+
   // Sin seña: confirmar directo.
   if (depositCents <= 0) {
     try {
@@ -122,6 +131,7 @@ export async function crearReservaJugador(
           status: "CONFIRMED",
           priceCents,
           customerName: session.user.name ?? null,
+          customerId,
         },
       });
       after(() => sendBookingConfirmedEmails(creada.id));
@@ -170,6 +180,7 @@ export async function crearReservaJugador(
           status: "PENDING",
           priceCents,
           customerName: session.user.name ?? null,
+          customerId,
           paymentId: payment.id,
           proofDeadline,
         },

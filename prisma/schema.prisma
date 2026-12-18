@@ -79,8 +79,8 @@ enum ExceptionType {
 
 // Cómo el club cobra la seña al reservar.
 enum DepositMode {
-  NONE    // sin seña (reserva queda confirmada)
-  FIXED   // monto fijo en centavos
+  NONE // sin seña (reserva queda confirmada)
+  FIXED // monto fijo en centavos
   PERCENT // porcentaje del precio (0-100)
 }
 
@@ -89,15 +89,15 @@ enum DepositMode {
 // ----------------------------------------------------------------------------
 
 model Club {
-  id       String  @id @default(cuid())
+  id       String      @id @default(cuid())
   name     String
-  slug     String  @unique // subdominio: <slug>.tuapp.com
+  slug     String      @unique // subdominio: <slug>.tuapp.com
   logoUrl  String?
   address  String?
   city     String?
   phone    String?
   sports   SportType[]
-  timezone String  @default("America/Argentina/Buenos_Aires")
+  timezone String      @default("America/Argentina/Buenos_Aires")
 
   // Ventana de reserva: hasta cuántos días en el futuro puede reservar un jugador.
   bookingWindowDays Int @default(14)
@@ -121,12 +121,12 @@ model Club {
 
   // Medios de pago disponibles. mpEnabled / whatsappEnabled los habilita el
   // SUPERADMIN de la plataforma. whatsappPhone lo carga el club.
-  mpEnabled       Boolean @default(true)
-  whatsappEnabled Boolean @default(false)
-  whatsappPhone   String?
+  mpEnabled          Boolean @default(true)
+  whatsappEnabled    Boolean @default(false)
+  whatsappPhone      String?
   // Minutos para pagar la seña (MercadoPago) o enviar el comprobante (WhatsApp).
   // Si vence sin pago confirmado, se libera el slot.
-  proofWindowMinutes Int @default(15)
+  proofWindowMinutes Int     @default(15)
 
   subscriptionStatus SubscriptionStatus @default(TRIALING)
 
@@ -137,6 +137,7 @@ model Club {
   courts            Court[]
   bookings          Booking[]
   recurringBookings RecurringBooking[]
+  customers         Customer[]
   payments          Payment[]
   priceRules        PriceRule[]
   logo              ClubLogo?
@@ -150,30 +151,31 @@ model Club {
 // ----------------------------------------------------------------------------
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String?
-  image         String?
-  role          UserRole  @default(USER)
-  emailVerified DateTime?
-  phone         String?
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String?
+  image          String?
+  role           UserRole  @default(USER)
+  emailVerified  DateTime?
+  phone          String?
   // Hash scrypt de la contraseña (login con email + contraseña). null = solo
   // entra con Google. Se setea recién después de validar el email con código.
-  passwordHash  String?
+  passwordHash   String?
   // Se incrementa al cambiar la contraseña / bloquear la cuenta: invalida
   // todas las sesiones (JWT) abiertas de este usuario.
-  sessionVersion Int      @default(0)
+  sessionVersion Int       @default(0)
   // Cuenta bloqueada por el superadmin (no puede entrar ni reservar).
   blockedAt      DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  accounts    Account[]
-  sessions    Session[]
-  memberships Membership[]
+  accounts          Account[]
+  sessions          Session[]
+  memberships       Membership[]
   pushSubscriptions PushSubscription[]
-  bookings    Booking[]
+  bookings          Booking[]
+  customers         Customer[]
 }
 
 model Account {
@@ -246,7 +248,7 @@ model Court {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  club              Club                   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  club              Club                    @relation(fields: [clubId], references: [id], onDelete: Cascade)
   availability      WeeklyAvailability[]
   exceptions        AvailabilityException[]
   bookings          Booking[]
@@ -292,15 +294,15 @@ model AvailabilityException {
 // ----------------------------------------------------------------------------
 
 model Booking {
-  id        String        @id @default(cuid())
-  clubId    String
-  courtId   String
-  userId    String? // null = turno cargado por el staff para un walk-in
-  startTime DateTime
-  endTime   DateTime
-  status    BookingStatus @default(PENDING)
-  priceCents Int          @default(0)
-  currency  String        @default("ARS")
+  id         String        @id @default(cuid())
+  clubId     String
+  courtId    String
+  userId     String? // null = turno cargado por el staff para un walk-in
+  startTime  DateTime
+  endTime    DateTime
+  status     BookingStatus @default(PENDING)
+  priceCents Int           @default(0)
+  currency   String        @default("ARS")
 
   customerName  String?
   customerPhone String?
@@ -315,6 +317,9 @@ model Booking {
 
   paymentId String? @unique
 
+  // Alumno/jugador de la base del club (null en reservas viejas sin vincular).
+  customerId String?
+
   // Vencimiento del flujo de comprobante (WhatsApp). Si está seteado y pasó,
   // el booking PENDING se considera EXPIRADO y libera el slot.
   proofDeadline DateTime?
@@ -322,28 +327,30 @@ model Booking {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  club    Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  court   Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
-  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  payment Payment? @relation(fields: [paymentId], references: [id])
+  club      Club            @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  court     Court           @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  user      User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  payment   Payment?        @relation(fields: [paymentId], references: [id])
   attendees ClassAttendee[]
+  customer  Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@unique([courtId, startTime]) // evita doble reserva del mismo inicio de slot
   @@index([clubId, startTime])
   @@index([userId])
+  @@index([customerId])
 }
 
 // Turno fijo: reserva recurrente semanal de un cliente (ej. todos los martes
 // 20:00). No se materializan bookings; la grilla consulta estas filas para
 // marcar el slot ocupado en cada fecha dentro de la vigencia.
 model RecurringBooking {
-  id           String  @id @default(cuid())
+  id           String @id @default(cuid())
   clubId       String
   courtId      String
   dayOfWeek    Int // 0=domingo ... 6=sábado
   startMinutes Int // minutos desde medianoche
   endMinutes   Int // exclusivo
-  priceCents   Int     @default(0)
+  priceCents   Int    @default(0)
 
   customerName  String
   customerPhone String?
@@ -352,6 +359,8 @@ model RecurringBooking {
   kind       BookingKind @default(COURT)
   instructor String?
 
+  customerId String?
+
   validFrom  DateTime  @db.Date
   validUntil DateTime? @db.Date // null = sin fecha de fin
   active     Boolean   @default(true)
@@ -359,8 +368,9 @@ model RecurringBooking {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  club  Club  @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  court Court @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  club     Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  court    Court     @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([courtId, dayOfWeek])
   @@index([clubId])
@@ -406,10 +416,12 @@ model ClassAttendee {
   name       String
   phone      String?
   priceCents Int     @default(0)
+  customerId String?
 
   createdAt DateTime @default(now())
 
-  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  booking  Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([bookingId])
 }
@@ -525,4 +537,40 @@ model ClubLogo {
   updatedAt DateTime @updatedAt
 
   club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+}
+
+// ----------------------------------------------------------------------------
+// Alumnos y jugadores del club
+// ----------------------------------------------------------------------------
+
+// JUGADOR: reserva solo desde la app (se crea al reservar, vinculado a su
+// cuenta). ALUMNO: lo carga el club (clases, turnos fijos, reservas a mano).
+enum CustomerType {
+  ALUMNO
+  JUGADOR
+}
+
+model Customer {
+  id          String       @id @default(cuid())
+  clubId      String
+  type        CustomerType @default(ALUMNO)
+  name        String
+  phone       String?
+  phoneDigits String? // solo dígitos, para buscar y no duplicar
+  email       String?
+  notes       String?
+  userId      String? // cuenta del jugador (si reserva online)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club      Club               @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user      User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  bookings  Booking[]
+  recurring RecurringBooking[]
+  classes   ClassAttendee[]
+
+  @@unique([clubId, userId])
+  @@index([clubId, name])
+  @@index([clubId, phoneDigits])
 }

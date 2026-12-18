@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { DAYS, minutesToTime } from "@/lib/slots";
-import { editarTurnoFijo, borrarTurnoFijo } from "../../../actions";
+import { editarTurnoFijo, borrarTurnoFijo, buscarPersonas } from "../../../actions";
 import { EditarFijoForm } from "@/components/panel/editar-fijo-form";
 import { ConfirmForm } from "@/components/ui/confirm-form";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -68,6 +68,7 @@ export default async function EditarTurnoFijoPage({
           slug={slug}
           courts={courts}
           action={editarTurnoFijo}
+          buscarAction={buscarPersonas}
           fijo={{
             id: fijo.id,
             kind: fijo.kind,
@@ -77,6 +78,7 @@ export default async function EditarTurnoFijoPage({
             duration: fijo.endMinutes - fijo.startMinutes,
             customerName: fijo.customerName,
             customerPhone: fijo.customerPhone ?? "",
+            customerId: fijo.customerId ?? "",
             instructor: fijo.instructor ?? "",
             notes: fijo.notes ?? "",
             pricePesos: Math.round(fijo.priceCents / 100),

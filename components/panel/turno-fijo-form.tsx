@@ -2,6 +2,8 @@
 
 import { useRef, useState, useTransition } from "react";
 import { DAYS } from "@/lib/slots";
+import type { PersonaLite } from "@/lib/customers";
+import { PersonaPicker } from "@/components/panel/persona-picker";
 
 type Court = { id: string; name: string };
 type ReservaResult = { error?: string };
@@ -14,12 +16,15 @@ export function TurnoFijoForm({
   courts,
   today,
   crearAction,
+  buscarAction,
 }: {
   slug: string;
   courts: Court[];
   today: string;
   crearAction: (fd: FormData) => Promise<ReservaResult>;
+  buscarAction: (slug: string, q: string) => Promise<PersonaLite[]>;
 }) {
+  const [formKey, setFormKey] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
@@ -36,6 +41,7 @@ export function TurnoFijoForm({
         setError(res.error);
       } else {
         formRef.current?.reset();
+        setFormKey((k) => k + 1);
         setPesos(0);
         setKind("COURT");
         setOk(true);
@@ -111,20 +117,19 @@ export function TurnoFijoForm({
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-xs text-slate-400">
-          {kind === "CLASS" ? "Alumno / grupo" : "Cliente"}
-          <input name="customerName" required placeholder="Nombre y apellido" className={inputClass} />
-        </label>
+        <PersonaPicker
+          key={formKey}
+          slug={slug}
+          search={buscarAction}
+          label={kind === "CLASS" ? "Alumno / grupo" : "Alumno o jugador"}
+          inputClass={inputClass}
+        />
         {kind === "CLASS" && (
           <label className="flex flex-col gap-1 text-xs text-slate-400">
             Profesor
             <input name="instructor" placeholder="Nombre del profe" className={inputClass} />
           </label>
         )}
-        <label className="flex flex-col gap-1 text-xs text-slate-400">
-          Teléfono (opcional)
-          <input name="customerPhone" placeholder="11 5555 5555" className={inputClass} />
-        </label>
         <label className="flex flex-col gap-1 text-xs text-slate-400">
           {kind === "CLASS" ? "Precio de la clase ($)" : "Precio ($)"}
           <input

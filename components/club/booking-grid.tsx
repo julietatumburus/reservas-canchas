@@ -43,7 +43,7 @@ export function BookingGrid({
   /** Hoy: los turnos que ya empezaron no se ofrecen. */
   minStartMinutes?: number;
 }) {
-  const loginHref = `/ingresar?callbackUrl=${encodeURIComponent(`${clubBaseUrl}?date=${date}`)}`;
+  const loginHref = `/ingresar?callbackUrl=${encodeURIComponent(`${clubBaseUrl}?date=${date}&alta=1`)}`;
 
   // Duraciones que existen ese día (60 / 90 / 120…).
   const allDurations = [

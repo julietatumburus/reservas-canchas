@@ -7,7 +7,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { PersonaPicker } from "@/components/panel/persona-picker";
 import type { PersonaLite } from "@/lib/customers";
 
-type Result = { error?: string };
+type Result = { error?: string; nuevoId?: string };
 
 const inputClass =
   "w-full rounded-xl border border-white/15 bg-surface px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-400 focus:outline-none";
@@ -52,7 +52,10 @@ export function EditarFijoForm({
     start(async () => {
       const res = await action(fd);
       if (res?.error) setError(res.error);
-      else {
+      else if (res?.nuevoId) {
+        // Cambió horario/precio de un fijo con historial: sigue en el nuevo.
+        router.replace(`/club/${slug}/panel/reservas/fijos/${res.nuevoId}?cambiado=1`);
+      } else {
         setOk(true);
         router.refresh();
       }

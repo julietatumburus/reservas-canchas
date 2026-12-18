@@ -40,12 +40,13 @@ export default async function ClubPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ date?: string; sport?: string }>;
+  searchParams: Promise<{ date?: string; sport?: string; alta?: string }>;
 }) {
   const { slug } = await params;
   const club = await getClubBySlug(slug);
   if (!club) notFound();
 
+  const sp0 = await searchParams;
   const session = await auth();
   const isLoggedIn = !!session?.user;
   let canManage = false;
@@ -56,9 +57,10 @@ export default async function ClubPage({
       const membership = await getMembership(session.user.id, club.id);
       canManage = !!membership;
     }
-    // Quien se registra o entra al club queda en su base como jugador
-    // (no el staff ni el superadmin).
-    if (!canManage) {
+    // Quien se registra o ingresa desde este club queda en su base como
+    // jugador (no el staff ni el superadmin). Solo al volver del alta/ingreso
+    // (?alta=1): abrir la página de un club no comparte tus datos con él.
+    if (!canManage && sp0.alta === "1") {
       const u = session.user;
       after(() =>
         upsertJugador({ clubId: club.id, userId: u.id, name: u.name, email: u.email }).catch(() => {}),
@@ -90,10 +92,13 @@ export default async function ClubPage({
   // No filtrar nombres de otros clientes hacia el público: solo estado/horario/precio.
   const publicSlots: typeof slotsByCourt = {};
   for (const [courtId, slots] of Object.entries(slotsByCourt)) {
+    // Solo lo que la grilla pública necesita (sin nombres, ids ni señas).
     publicSlots[courtId] = slots.map((s) => ({
-      ...s,
-      label: undefined,
-      bookingId: undefined,
+      startMinutes: s.startMinutes,
+      start: s.start,
+      status: s.status,
+      kind: s.kind,
+      durations: s.durations,
     }));
   }
 
@@ -132,7 +137,7 @@ export default async function ClubPage({
           </Link>
         ) : (
           <Link
-            href={`/ingresar?callbackUrl=${encodeURIComponent(clubUrl(slug))}`}
+            href={`/ingresar?callbackUrl=${encodeURIComponent(`${clubUrl(slug)}?alta=1`)}`}
             className="text-sm font-medium text-slate-200 hover:text-white"
           >
             Ingresar
@@ -158,7 +163,7 @@ export default async function ClubPage({
 
         {!isLoggedIn && (
           <p className="mt-4 rounded-xl border border-brand-500/20 bg-brand-500/10 px-4 py-3 text-sm text-brand-100">
-            <Link href={`/ingresar?callbackUrl=${encodeURIComponent(clubUrl(slug))}`} className="font-semibold underline">
+            <Link href={`/ingresar?callbackUrl=${encodeURIComponent(`${clubUrl(slug)}?alta=1`)}`} className="font-semibold underline">
               Ingresá
             </Link>{" "}
             para reservar un turno.

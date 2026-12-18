@@ -23,6 +23,7 @@ export function AgendaGrid({
   cancelarAction,
   confirmarPagoAction,
   buscarAction,
+  canRefund = false,
 }: {
   slug: string;
   date: string;
@@ -33,6 +34,7 @@ export function AgendaGrid({
   cancelarAction: CancelarAction;
   confirmarPagoAction: (fd: FormData) => Promise<void> | void;
   buscarAction: BuscarAction;
+  canRefund?: boolean;
 }) {
   const [sel, setSel] = useState<{ court: Court; slot: AgendaSlot } | null>(null);
   // En el celular se ve una cancha por vez (pestañas); en pantallas grandes, todas.
@@ -104,6 +106,7 @@ export function AgendaGrid({
                       onBook={() => setSel({ court, slot })}
                       cancelarAction={cancelarAction}
                       confirmarPagoAction={confirmarPagoAction}
+                      canRefund={canRefund}
                     />
                   ))}
                 </div>
@@ -135,6 +138,7 @@ function SlotRow({
   onBook,
   cancelarAction,
   confirmarPagoAction,
+  canRefund,
 }: {
   slot: AgendaSlot;
   slug: string;
@@ -142,6 +146,7 @@ function SlotRow({
   onBook: () => void;
   cancelarAction: CancelarAction;
   confirmarPagoAction: (fd: FormData) => Promise<void> | void;
+  canRefund: boolean;
 }) {
   if (slot.status === "closed") {
     return (
@@ -222,6 +227,7 @@ function SlotRow({
               label={`${slot.start}${slot.until ? `–${slot.until}` : ""} · ${slot.label ?? "reserva"}`}
               depositPaidCents={slot.depositPaidCents}
               cancelarAction={cancelarAction}
+              canRefund={canRefund}
             />
           </div>
         )}
@@ -509,18 +515,20 @@ function LiberarButton({
   label,
   depositPaidCents,
   cancelarAction,
+  canRefund,
 }: {
   slug: string;
   bookingId: string;
   label: string;
   depositPaidCents?: number;
   cancelarAction: CancelarAction;
+  canRefund: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [done, setDone] = useState<string | null>(null);
-  const conSena = depositPaidCents !== undefined && depositPaidCents > 0;
+  const conSena = depositPaidCents !== undefined && depositPaidCents > 0 && canRefund;
 
   function liberar(devolver: boolean) {
     setError(null);

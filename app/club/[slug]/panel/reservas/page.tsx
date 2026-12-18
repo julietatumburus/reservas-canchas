@@ -112,6 +112,7 @@ export default async function ReservasPage({
           cancelarAction={cancelarReserva}
           confirmarPagoAction={confirmarPagoReserva}
           buscarAction={buscarPersonas}
+          canRefund={isSuperadmin || role === "OWNER" || role === "ADMIN"}
         />
       )}
     </div>

@@ -72,7 +72,8 @@ export async function cancelarMiTurno(formData: FormData): Promise<CancelarResul
     );
   }
 
-  await prisma.booking.delete({ where: { id: booking.id } });
+  // deleteMany: si el club lo liberó en el mismo momento, no falla.
+  await prisma.booking.deleteMany({ where: { id: booking.id, userId: session.user.id } });
   revalidatePath("/mis-turnos");
   return { aviso: aviso ?? "Turno cancelado." };
 }

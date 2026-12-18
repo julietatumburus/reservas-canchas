@@ -744,7 +744,9 @@ export async function borrarLogo(formData: FormData) {
 }
 
 /** Edita un turno fijo: cliente, cancha, día, horario, precio, notas y vigencia. */
-export async function editarTurnoFijo(formData: FormData): Promise<ReservaResult> {
+export async function editarTurnoFijo(
+  formData: FormData,
+): Promise<ReservaResult & { nuevoId?: string }> {
   const slug = String(formData.get("slug"));
   const id = String(formData.get("id") ?? "");
   const { club } = await requireClubAccess(slug);
@@ -765,7 +767,8 @@ export async function editarTurnoFijo(formData: FormData): Promise<ReservaResult
 
   if (customerName.length < 2) return { error: "Cargá el nombre." };
   if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return { error: "Día inválido." };
-  if (startMinutes === null || ![60, 90, 120].includes(duration) || startMinutes + duration > 24 * 60) {
+  const durOk = [60, 90, 120].includes(duration) || duration === fijo.endMinutes - fijo.startMinutes;
+  if (startMinutes === null || !durOk || duration <= 0 || startMinutes + duration > 24 * 60) {
     return { error: "Horario inválido." };
   }
   if (validUntilStr && !isValidDateStr(validUntilStr)) return { error: "Fecha de fin inválida." };
@@ -802,21 +805,56 @@ export async function editarTurnoFijo(formData: FormData): Promise<ReservaResult
     phone: customerPhone,
   });
 
+  const priceCents = Math.min(pesos, 99_999_999) * 100;
+  const datos = {
+    customerId,
+    customerName,
+    customerPhone,
+    notes,
+    instructor: fijo.kind === "CLASS" ? instructor : null,
+  };
+  const cambiaAgenda =
+    courtId !== fijo.courtId ||
+    dayOfWeek !== fijo.dayOfWeek ||
+    startMinutes !== fijo.startMinutes ||
+    endMinutes !== fijo.endMinutes ||
+    priceCents !== fijo.priceCents;
+  const hoy = dateOnlyUtc(todayInTz(club.timezone));
+  const ayer = dateOnlyUtc(shiftDate(todayInTz(club.timezone), -1));
+
+  // Si ya venía de antes y cambia cancha/día/horario/precio, no reescribimos
+  // el pasado (la recaudación de meses anteriores): el fijo viejo termina
+  // ayer y arranca uno nuevo hoy con los cambios.
+  if (cambiaAgenda && fijo.validFrom < hoy && (!validUntil || validUntil >= hoy)) {
+    const nuevo = await prisma.$transaction(async (tx) => {
+      await tx.recurringBooking.update({
+        where: { id: fijo.id },
+        data: { ...datos, validUntil: fijo.validUntil && fijo.validUntil < ayer ? fijo.validUntil : ayer },
+      });
+      return tx.recurringBooking.create({
+        data: {
+          ...datos,
+          clubId: club.id,
+          kind: fijo.kind,
+          courtId,
+          dayOfWeek,
+          startMinutes,
+          endMinutes,
+          priceCents,
+          validFrom: hoy,
+          validUntil,
+        },
+        select: { id: true },
+      });
+    });
+    revalidatePath(`/club/${slug}/panel/reservas/fijos`);
+    revalidatePath(`/club/${slug}/panel/reservas`);
+    return { nuevoId: nuevo.id };
+  }
+
   await prisma.recurringBooking.update({
     where: { id: fijo.id },
-    data: {
-      customerId,
-      courtId,
-      dayOfWeek,
-      startMinutes,
-      endMinutes,
-      customerName,
-      customerPhone,
-      notes,
-      instructor: fijo.kind === "CLASS" ? instructor : null,
-      priceCents: Math.min(pesos, 99_999_999) * 100,
-      validUntil,
-    },
+    data: { ...datos, courtId, dayOfWeek, startMinutes, endMinutes, priceCents, validUntil },
   });
   revalidatePath(`/club/${slug}/panel/reservas/fijos`);
   revalidatePath(`/club/${slug}/panel/reservas`);

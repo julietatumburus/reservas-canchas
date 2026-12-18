@@ -14,10 +14,13 @@ const fmtFecha = (d: Date) =>
 
 export default async function EditarTurnoFijoPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string; id: string }>;
+  searchParams: Promise<{ cambiado?: string }>;
 }) {
   const { slug, id } = await params;
+  const { cambiado } = await searchParams;
   const { club, role, isSuperadmin } = await requireClubAccess(slug);
   const canEdit = isSuperadmin || ["OWNER", "ADMIN", "STAFF"].includes(role);
   if (!canEdit) redirect(`/club/${slug}/panel/reservas`);
@@ -62,6 +65,12 @@ export default async function EditarTurnoFijoPage({
         {fmtFecha(fijo.validFrom)}
         {fijo.validUntil ? ` hasta ${fmtFecha(fijo.validUntil)}` : " · sin fecha de fin"}
       </p>
+
+      {cambiado && (
+        <p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">
+          ✓ Cambios guardados desde hoy. Lo anterior queda como estaba en la recaudación.
+        </p>
+      )}
 
       <div className="mt-6">
         <EditarFijoForm

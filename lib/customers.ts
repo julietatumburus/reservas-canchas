@@ -42,17 +42,24 @@ export async function resolveCustomer(input: {
     }
   }
 
-  const existing =
-    (phoneDigits &&
-      (await prisma.customer.findFirst({
-        where: { clubId: input.clubId, phoneDigits },
-        select: { id: true },
-      }))) ||
-    (await prisma.customer.findFirst({
-      where: { clubId: input.clubId, name: { equals: name, mode: "insensitive" } },
+  // Mismo teléfono = misma persona. Por nombre solo si hay un único alumno
+  // con ese nombre (no se vincula a un jugador ni se adivina entre dos "Juan").
+  let existing: { id: string } | null = null;
+  if (phoneDigits) {
+    existing = await prisma.customer.findFirst({
+      where: { clubId: input.clubId, phoneDigits },
+      select: { id: true },
+    });
+  }
+  if (!existing) {
+    const porNombre = await prisma.customer.findMany({
+      where: { clubId: input.clubId, type: "ALUMNO", name: { equals: name, mode: "insensitive" } },
       select: { id: true, phone: true },
-      orderBy: { updatedAt: "desc" },
-    }));
+      take: 2,
+    });
+    // Si cargó otro teléfono, es otra persona con el mismo nombre.
+    if (porNombre.length === 1 && (!phoneDigits || !porNombre[0].phone)) existing = porNombre[0];
+  }
   if (existing) return existing.id;
 
   const created = await prisma.customer.create({

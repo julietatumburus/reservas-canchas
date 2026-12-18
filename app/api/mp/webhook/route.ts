@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { fetchMpPayment, mapMpStatus } from "@/lib/payments";
+import { refundMpPayment, fetchMpPayment, mapMpStatus } from "@/lib/payments";
 import { getClubMpToken } from "@/lib/mercadopago";
 import { sendBookingConfirmedEmails } from "@/lib/email";
 
@@ -106,9 +106,17 @@ async function handle(ourPaymentId: string | null, mpPaymentId: string | null) {
     if (res.count === 0) {
       const existe = await prisma.booking.count({ where: { paymentId: ours.id } });
       if (existe === 0) {
-        // Pagó después de que la reserva venció y se liberó: hay que
-        // devolverle la plata o reubicarlo a mano.
-        console.warn("MP: pago aprobado sin reserva (vencida)", { paymentId: ours.id, mpPaymentId });
+        // Pagó después de que la reserva venció (o la canceló): se le
+        // devuelve la seña automáticamente (idempotente por Payment).
+        const r = await refundMpPayment(token, mpPaymentId, `refund-${ours.id}`);
+        if (r.ok) {
+          await prisma.payment.update({ where: { id: ours.id }, data: { status: "REFUNDED" } });
+        }
+        console.warn("MP: pago aprobado sin reserva → devolución", {
+          paymentId: ours.id,
+          mpPaymentId,
+          devuelto: r.ok,
+        });
       }
     }
   } else if (status === "REJECTED" || status === "CANCELLED") {

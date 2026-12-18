@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { solicitarInformacion } from "@/app/(marketing)/contacto/actions";
 import { waLink, mailLink, SALUDO_WHATSAPP, type ContactInfo } from "@/lib/contact";
 
@@ -18,6 +18,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export function ContactForm({ contact }: { contact?: ContactInfo }) {
   const [state, action, pending] = useActionState(solicitarInformacion, {});
+  // Anti-bots: cuánto tardó en completar (los robots envían al instante y sin JS).
+  const mountedAt = useRef(0);
+  useEffect(() => {
+    mountedAt.current = Date.now();
+  }, []);
 
   // Enviado: lo llevamos directo a nuestro WhatsApp con la consulta ya escrita.
   const waUrl =
@@ -70,9 +75,17 @@ export function ContactForm({ contact }: { contact?: ContactInfo }) {
   }
 
   return (
-    <form action={action} className="space-y-3">
+    <form
+      action={action}
+      className="space-y-3"
+      onSubmit={(e) => {
+        const el = e.currentTarget.elements.namedItem("elapsed") as HTMLInputElement | null;
+        if (el && mountedAt.current) el.value = String(Date.now() - mountedAt.current);
+      }}
+    >
       {/* Honeypot: invisible para personas. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
+      <input type="hidden" name="elapsed" defaultValue="" />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tu nombre">

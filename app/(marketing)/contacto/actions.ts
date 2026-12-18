@@ -20,6 +20,10 @@ export type ContactState = {
 export async function solicitarInformacion(_prev: ContactState, fd: FormData): Promise<ContactState> {
   // Honeypot anti-bots: campo oculto que una persona no completa.
   if (String(fd.get("website") ?? "").trim()) return { ok: true };
+  // Anti-bots: el formulario lo completa una persona en la página (con JS),
+  // y tarda al menos unos segundos. A los robots se les responde "ok" sin guardar.
+  const elapsed = Number(fd.get("elapsed"));
+  if (!Number.isFinite(elapsed) || elapsed < 3000) return { ok: true };
 
   const name = String(fd.get("name") ?? "").trim().slice(0, 120);
   const club = String(fd.get("club") ?? "").trim().slice(0, 120);
@@ -29,6 +33,13 @@ export async function solicitarInformacion(_prev: ContactState, fd: FormData): P
   const courtsRaw = Math.round(Number(fd.get("courts") ?? 0));
   const courts = Number.isFinite(courtsRaw) && courtsRaw > 0 ? Math.min(courtsRaw, 200) : null;
   const message = String(fd.get("message") ?? "").trim().slice(0, 2000);
+
+  // Links en nombre/club/ciudad (o un mensaje lleno de links) = spam.
+  const LINK = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|website|ru|xyz|top|info|io|link)\b)/i;
+  if ([name, club, city].some((v) => LINK.test(v))) {
+    return { error: "Sacá los links del nombre, club o ciudad." };
+  }
+  if ((message.match(/https?:\/\//gi) ?? []).length > 1) return { ok: true };
 
   if (name.length < 2) return { error: "Poné tu nombre." };
   if (club.length < 2) return { error: "Poné el nombre del club." };

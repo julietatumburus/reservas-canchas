@@ -72,7 +72,7 @@ export default async function PersonaPage({ params }: { params: Promise<{ slug: 
             p.type === "JUGADOR" ? "bg-brand-500/20 text-brand-200" : "bg-violet-500/20 text-violet-200",
           ].join(" ")}
         >
-          {p.type === "JUGADOR" ? "Jugador (reserva desde la app)" : "Alumno"}
+          {p.type === "JUGADOR" ? "Jugador (reserva desde la app)" : p.userId ? "Alumno · también usa la app" : "Alumno"}
         </span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">

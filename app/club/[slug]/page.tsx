@@ -15,6 +15,8 @@ import {
 } from "@/lib/availability";
 import { loadDaySlots } from "@/lib/booking";
 import { crearReservaJugador } from "./actions";
+import { after } from "next/server";
+import { upsertJugador } from "@/lib/customers";
 
 const SPORT_LABEL: Record<string, string> = {
   PADEL: "Padel",
@@ -53,6 +55,14 @@ export default async function ClubPage({
     } else {
       const membership = await getMembership(session.user.id, club.id);
       canManage = !!membership;
+    }
+    // Quien se registra o entra al club queda en su base como jugador
+    // (no el staff ni el superadmin).
+    if (!canManage) {
+      const u = session.user;
+      after(() =>
+        upsertJugador({ clubId: club.id, userId: u.id, name: u.name, email: u.email }).catch(() => {}),
+      );
     }
   }
 
@@ -122,7 +132,7 @@ export default async function ClubPage({
           </Link>
         ) : (
           <Link
-            href="/ingresar"
+            href={`/ingresar?callbackUrl=${encodeURIComponent(clubUrl(slug))}`}
             className="text-sm font-medium text-slate-200 hover:text-white"
           >
             Ingresar
@@ -148,7 +158,7 @@ export default async function ClubPage({
 
         {!isLoggedIn && (
           <p className="mt-4 rounded-xl border border-brand-500/20 bg-brand-500/10 px-4 py-3 text-sm text-brand-100">
-            <Link href="/ingresar" className="font-semibold underline">
+            <Link href={`/ingresar?callbackUrl=${encodeURIComponent(clubUrl(slug))}`} className="font-semibold underline">
               Ingresá
             </Link>{" "}
             para reservar un turno.

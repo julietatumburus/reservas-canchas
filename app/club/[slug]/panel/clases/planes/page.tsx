@@ -5,7 +5,7 @@ import { ActionForm } from "@/components/ui/action-form";
 import { MoneyInput } from "@/components/ui/money-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { inputClass, labelClass } from "@/components/clases/grupo-fields";
-import { crearPlan, editarPlan, togglePlan } from "../actions";
+import { crearPlan, editarPlan, guardarPreciosClases, togglePlan } from "../actions";
 
 function PlanFields({ p }: { p?: { name: string; classes: number | null; priceCents: number } }) {
   return (
@@ -40,10 +40,44 @@ export default async function PlanesPage({ params }: { params: Promise<{ slug: s
     include: { _count: { select: { packs: true } } },
   });
 
+  const precios = [
+    { k: "p1", label: "Individual", v: club.classPrice1Cents },
+    { k: "p2", label: "De a 2 (cada uno)", v: club.classPrice2Cents },
+    { k: "p3", label: "De a 3 (cada uno)", v: club.classPrice3Cents },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      <section className="rounded-2xl border border-white/8 bg-surface/40 p-5">
+        <h2 className="text-xl font-bold text-white">Clases particulares</h2>
+        <p className="text-sm text-slate-400">
+          Precio por hora y por persona. Al agendar una particular se calcula solo según la duración y cuántos son (una clase
+          de 1 h 30 cobra 1,5 veces). A un alumno le podés hacer precio especial desde su perfil.
+        </p>
+        {esAdmin ? (
+          <ActionForm action={guardarPreciosClases} submitLabel="Guardar precios" className="mt-4 grid gap-3 sm:grid-cols-3" footerClass="sm:col-span-3">
+            <input type="hidden" name="slug" value={slug} />
+            {precios.map((x) => (
+              <label key={x.k} className={labelClass}>
+                {x.label}
+                <MoneyInput name={x.k} defaultValue={x.v ? x.v / 100 : 0} placeholder="Sin definir" />
+              </label>
+            ))}
+          </ActionForm>
+        ) : (
+          <ul className="mt-3 space-y-1 text-sm text-slate-300">
+            {precios.map((x) => (
+              <li key={x.k}>
+                {x.label}: {x.v ? `${formatCents(x.v)} / h` : "sin definir"}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-white">Planes de packs</h2>
+        <h2 className="text-xl font-bold text-white">Packs</h2>
         <p className="text-sm text-slate-400">
           Lo que ofrecés a los alumnos: por ejemplo Pack 4 (1 vez por semana), Pack 8 (2 veces) o Libre. Vencen a fin de mes.
           Cambiar el precio no modifica los packs ya vendidos.
@@ -99,6 +133,7 @@ export default async function PlanesPage({ params }: { params: Promise<{ slug: s
       ) : (
         <p className="text-sm text-slate-500">Los planes los configura el dueño o un admin del club.</p>
       )}
+      </div>
     </div>
   );
 }

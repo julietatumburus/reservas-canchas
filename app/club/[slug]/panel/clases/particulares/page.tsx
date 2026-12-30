@@ -3,13 +3,9 @@ import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { formatCents, minutesToTime } from "@/lib/slots";
 import { todayInTz, dateOnlyUtc, shiftDate, dayOfWeekOf, localToUtc, utcToLocalMinutes } from "@/lib/availability";
-import { ActionForm } from "@/components/ui/action-form";
-import { MoneyInput } from "@/components/ui/money-input";
-import { PersonaPicker } from "@/components/panel/persona-picker";
-import { inputClass, labelClass } from "@/components/clases/grupo-fields";
 import { buscarPersonas } from "../../actions";
 import { crearParticular } from "../actions";
-import { RepetirDias } from "@/components/clases/repetir-dias";
+import { ParticularForm } from "@/components/clases/particular-form";
 
 const DIAS = 14;
 
@@ -46,7 +42,7 @@ export default async function ParticularesPage({
       where: {
         clubId: club.id,
         kind: "CLASS",
-        capacity: null,
+        OR: [{ capacity: null }, { capacity: { lte: 3 } }],
         status: { in: ["CONFIRMED", "PENDING", "COMPLETED"] },
         startTime: { gte: localToUtc(today, 0, tz), lt: localToUtc(shiftDate(hasta, 1), 0, tz) },
       },
@@ -128,57 +124,18 @@ export default async function ParticularesPage({
       ) : (
         <details className="rounded-2xl border border-white/8 bg-surface/30 p-4" open={items.length === 0}>
           <summary className="cursor-pointer text-sm font-semibold text-brand-200">+ Nueva clase particular</summary>
-          <ActionForm
-            action={crearParticular}
-            submitLabel="Agendar clase"
-            reset
-            okText="✓ Clase agendada."
-            className="mt-4 grid gap-3 sm:grid-cols-3"
-            footerClass="sm:col-span-3"
-          >
-            <input type="hidden" name="slug" value={slug} />
-            <div className="sm:col-span-3">
-              <PersonaPicker slug={slug} search={buscarPersonas} label="Alumno" inputClass={inputClass} labelClass={labelClass} />
-            </div>
-            <label className={labelClass}>
-              Fecha
-              <input type="date" name="date" required min={today} defaultValue={today} className={inputClass} />
-            </label>
-            <label className={labelClass}>
-              Desde
-              <input type="time" name="start" required step={900} defaultValue="18:00" className={inputClass} />
-            </label>
-            <label className={labelClass}>
-              Hasta
-              <input type="time" name="end" required step={900} defaultValue="19:00" className={inputClass} />
-            </label>
-            <label className={labelClass}>
-              Cancha
-              <select name="courtId" className={inputClass}>
-                {courts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={labelClass}>
-              Profe
-              <input name="instructor" maxLength={60} defaultValue={sp.profe ?? ""} list="profes" className={inputClass} />
-              <datalist id="profes">
-                {profes.map((p) => (
-                  <option key={p} value={p} />
-                ))}
-              </datalist>
-            </label>
-            <label className={labelClass}>
-              Precio
-              <MoneyInput name="price" />
-            </label>
-            <div className="sm:col-span-3">
-              <RepetirDias />
-            </div>
-          </ActionForm>
+          <div className="mt-4">
+            <ParticularForm
+              slug={slug}
+              today={today}
+              courts={courts}
+              profes={profes}
+              defaultProfe={sp.profe ?? ""}
+              precios={{ p1: club.classPrice1Cents, p2: club.classPrice2Cents, p3: club.classPrice3Cents }}
+              action={crearParticular}
+              buscar={buscarPersonas}
+            />
+          </div>
         </details>
       )}
 

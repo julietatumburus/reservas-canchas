@@ -17,6 +17,7 @@ export function ActionForm({
   className = "",
   buttonClass = "rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-2.5 text-sm font-semibold text-[#06121f] disabled:opacity-60",
   footerClass = "",
+  onOk,
 }: {
   action: (fd: FormData) => Promise<{ error?: string } | void>;
   children: ReactNode;
@@ -27,6 +28,7 @@ export function ActionForm({
   className?: string;
   buttonClass?: string;
   footerClass?: string;
+  onOk?: () => void;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +44,7 @@ export function ActionForm({
       if (res && res.error) return setError(res.error);
       setOk(true);
       if (reset) setKey((k) => k + 1);
+      onOk?.();
       router.refresh();
     });
   }

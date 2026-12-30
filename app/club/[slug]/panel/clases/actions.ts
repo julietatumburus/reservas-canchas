@@ -578,10 +578,19 @@ export async function crearParticular(fd: FormData): Promise<Result> {
   const semanal = fd.get("semanal") === "1";
   const instructor = str(fd, "instructor", 60) || null;
   const priceCents = pesosToCents(fd.get("price"));
-  const name = str(fd, "customerName", 80);
-  const phone = str(fd, "customerPhone", 30);
-
-  if (name.length < 2) return { error: "Elegí o escribí el alumno." };
+  const people = Math.min(3, Math.max(1, Math.round(Number(fd.get("people")) || 1)));
+  const alumnos: { name: string; phone: string; id: string }[] = [];
+  for (let k = 0; k < people; k++) {
+    const suf = k === 0 ? "" : String(k + 1);
+    const n = str(fd, `customerName${suf}`, 80);
+    if (n.length < 2) return { error: people === 1 ? "Elegí o escribí el alumno." : `Elegí o escribí el alumno ${k + 1}.` };
+    alumnos.push({ name: n, phone: str(fd, `customerPhone${suf}`, 30), id: str(fd, `customerId${suf}`) });
+  }
+  const name =
+    alumnos.length === 1
+      ? alumnos[0].name
+      : `${alumnos.slice(0, -1).map((a) => a.name).join(", ")} y ${alumnos[alumnos.length - 1].name}`;
+  const phone = alumnos[0].phone;
   if (!isValidDateStr(date)) return { error: "Fecha inválida." };
   if (startMinutes === null || endRaw === null || endRaw <= startMinutes) {
     return { error: "La hora \"hasta\" tiene que ser después de \"desde\"." };
@@ -593,7 +602,29 @@ export async function crearParticular(fd: FormData): Promise<Result> {
   if (!court) return { error: "Cancha no encontrada." };
   const endMinutes = endRaw;
 
-  const customerId = await resolveCustomer({ clubId: club.id, customerId: str(fd, "customerId") || null, name, phone });
+  const ids: (string | null)[] = [];
+  for (const a of alumnos) {
+    ids.push(await resolveCustomer({ clubId: club.id, customerId: a.id || null, name: a.name, phone: a.phone }));
+  }
+  if (new Set(ids.filter(Boolean)).size !== ids.filter(Boolean).length) return { error: "Hay un alumno repetido." };
+  const customerId = ids[0];
+  // Lo que paga cada uno (partes iguales; el resto al primero).
+  const parte = Math.floor(priceCents / people / 100) * 100;
+  let partes = alumnos.map((_, k) => (k === 0 ? priceCents - parte * (people - 1) : parte));
+  // Si el total es el sugerido, cada uno paga lo suyo (ej. uno con descuento).
+  try {
+    const sug = JSON.parse(String(fd.get("partes") ?? "null")) as unknown;
+    if (
+      Array.isArray(sug) &&
+      sug.length === people &&
+      sug.every((x) => Number.isInteger(x) && x >= 0) &&
+      (sug as number[]).reduce((a, b) => a + b, 0) === priceCents
+    ) {
+      partes = sug as number[];
+    }
+  } catch {
+    /* reparto en partes iguales */
+  }
 
   if (semanal) {
     const dias = parseDays(fd);
@@ -644,9 +675,18 @@ export async function crearParticular(fd: FormData): Promise<Result> {
           priceCents,
           customerName: name,
           customerPhone: phone || null,
-          customerId,
+          customerId: people === 1 ? customerId : null,
           kind: "CLASS",
           instructor,
+          ...(people > 1
+            ? {
+                capacity: people,
+                unitPriceCents: parte,
+                attendees: {
+                  create: alumnos.map((a, k) => ({ name: a.name, phone: a.phone || null, customerId: ids[k], priceCents: partes[k] })),
+                },
+              }
+            : {}),
         },
       });
     } catch {
@@ -655,5 +695,43 @@ export async function crearParticular(fd: FormData): Promise<Result> {
   }
   refresh(slug);
   revalidatePath(`/club/${slug}/panel/reservas/fijos`);
+  return {};
+}
+
+// ---- Precios ----------------------------------------------------------------------
+
+const centsOrNull = (v: FormDataEntryValue | null) => {
+  const c = pesosToCents(v);
+  return c > 0 ? c : null;
+};
+
+/** Lista de precios de clases particulares (por hora y por persona). */
+export async function guardarPreciosClases(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  await prisma.club.update({
+    where: { id: club.id },
+    data: {
+      classPrice1Cents: centsOrNull(fd.get("p1")),
+      classPrice2Cents: centsOrNull(fd.get("p2")),
+      classPrice3Cents: centsOrNull(fd.get("p3")),
+    },
+  });
+  refresh(slug);
+  return {};
+}
+
+/** Precio especial de un alumno: % de descuento y/o precio fijo por hora individual. */
+export async function guardarPrecioEspecial(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const pct = Math.round(Number(str(fd, "discountPct").replace(",", ".")) || 0);
+  if (pct < 0 || pct > 100) return { error: "El descuento va de 0 a 100%." };
+  const r = await prisma.customer.updateMany({
+    where: { id: str(fd, "id"), clubId: club.id },
+    data: { discountPct: pct > 0 ? pct : null, privatePriceCents: centsOrNull(fd.get("privatePrice")) },
+  });
+  if (r.count === 0) return { error: "Alumno no encontrado." };
+  revalidatePath(`/club/${slug}/panel/clientes/${str(fd, "id")}`);
   return {};
 }

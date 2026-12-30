@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 
-type Persona = { id: string; name: string; phone: string | null; type: "ALUMNO" | "JUGADOR" };
+type Persona = {
+  id: string;
+  name: string;
+  phone: string | null;
+  type: "ALUMNO" | "JUGADOR";
+  discountPct?: number | null;
+  privatePriceCents?: number | null;
+};
 
 /**
  * Campos "Nombre" + "Teléfono" con buscador de la base de alumnos y jugadores.
@@ -22,6 +29,9 @@ export function PersonaPicker({
   labelClass = "flex flex-col gap-1 text-xs text-slate-400",
   placeholder = "Buscá o escribí un nombre",
   showPhone = true,
+  idField = "customerId",
+  required = true,
+  onSelect,
 }: {
   slug: string;
   search: (slug: string, q: string) => Promise<Persona[]>;
@@ -35,6 +45,10 @@ export function PersonaPicker({
   labelClass?: string;
   placeholder?: string;
   showPhone?: boolean;
+  idField?: string;
+  required?: boolean;
+  /** Se llama al elegir a alguien de la base (o con null al cambiar el nombre). */
+  onSelect?: (p: Persona | null) => void;
 }) {
   const [name, setName] = useState(defaultName);
   const [phone, setPhone] = useState(defaultPhone);
@@ -78,26 +92,28 @@ export function PersonaPicker({
     setPhone(p.phone ?? "");
     setId(p.id);
     setOpen(false);
+    onSelect?.(p);
   }
 
   const exacto = results.some((r) => r.name.toLowerCase() === name.trim().toLowerCase());
 
   return (
     <>
-      <input type="hidden" name="customerId" value={id} />
+      <input type="hidden" name={idField} value={id} />
       <div className={labelClass} ref={boxRef}>
         <label htmlFor={`pp-${nameField}`}>{label}</label>
         <div className="relative">
           <input
             id={`pp-${nameField}`}
             name={nameField}
-            required
+            required={required}
             autoComplete="off"
             value={name}
             placeholder={placeholder}
             onFocus={() => setOpen(true)}
             onChange={(e) => {
               setName(e.target.value);
+              if (id) onSelect?.(null);
               setId(""); // al editar el nombre deja de ser la persona elegida
               setOpen(true);
             }}

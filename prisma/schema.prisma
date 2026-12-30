@@ -99,6 +99,11 @@ model Club {
   sports   SportType[]
   timezone String      @default("America/Argentina/Buenos_Aires")
 
+  // Precio por hora y por persona de las clases particulares (1, de a 2, de a 3).
+  classPrice1Cents Int?
+  classPrice2Cents Int?
+  classPrice3Cents Int?
+
   // Ventana de reserva: hasta cuántos días en el futuro puede reservar un jugador.
   bookingWindowDays Int @default(14)
 
@@ -573,6 +578,11 @@ model Customer {
   inviteTokenHash String?   @unique
   inviteExpires   DateTime?
   inviteSentAt    DateTime?
+
+  // Precio especial del alumno: % de descuento (packs y particulares) y/o
+  // precio fijo por hora de su clase individual.
+  discountPct       Int?
+  privatePriceCents Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

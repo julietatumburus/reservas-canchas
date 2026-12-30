@@ -7,7 +7,7 @@ const TABS = [
   { seg: "", label: "Grupos y asistencia" },
   { seg: "/particulares", label: "Particulares" },
   { seg: "/packs", label: "Packs y pagos" },
-  { seg: "/planes", label: "Planes" },
+  { seg: "/planes", label: "Precios" },
 ];
 
 export function ClasesTabs({ slug }: { slug: string }) {

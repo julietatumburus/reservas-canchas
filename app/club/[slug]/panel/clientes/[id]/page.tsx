@@ -11,7 +11,9 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { todayInTz } from "@/lib/availability";
 import { monthLabel, monthOf, packSummary, STATUS_LABEL } from "@/lib/clases";
 import { VenderPackForm } from "@/components/clases/vender-pack-form";
-import { desvincularAlumno, invitarAlumno, venderPack } from "../../clases/actions";
+import { desvincularAlumno, guardarPrecioEspecial, invitarAlumno, venderPack } from "../../clases/actions";
+import { ActionForm } from "@/components/ui/action-form";
+import { MoneyInput } from "@/components/ui/money-input";
 import { InvitarAlumno } from "@/components/clases/invitar-alumno";
 
 const fmt = (d: Date, tz: string) =>
@@ -34,7 +36,8 @@ export default async function PersonaPage({
 }) {
   const { slug, id } = await params;
   const { noborrar } = await searchParams;
-  const { club } = await requireClubAccess(slug);
+  const { club, role, isSuperadmin } = await requireClubAccess(slug);
+  const esAdmin = isSuperadmin || role === "OWNER" || role === "ADMIN";
 
   const p = await prisma.customer.findFirst({
     where: { id, clubId: club.id },
@@ -247,10 +250,44 @@ export default async function PersonaPage({
               today={today}
               planes={planes.map((x) => ({ id: x.id, name: x.name, classes: x.classes, pricePesos: x.priceCents / 100 }))}
               action={venderPack}
-              persona={{ id: p.id, name: p.name, phone: p.phone ?? "" }}
+              persona={{ id: p.id, name: p.name, phone: p.phone ?? "", discountPct: p.discountPct }}
             />
           </div>
         </details>
+
+        <div className="mt-4 rounded-xl border border-white/8 bg-white/[0.02] p-4">
+          <p className="text-sm font-medium text-white">Precio especial</p>
+          {esAdmin ? (
+            <ActionForm action={guardarPrecioEspecial} submitLabel="Guardar" className="mt-2 grid gap-3 sm:grid-cols-2" footerClass="sm:col-span-2" buttonClass="rounded-lg bg-brand-500/20 px-4 py-2 text-sm font-semibold text-brand-100 hover:bg-brand-500/30 disabled:opacity-60">
+              <input type="hidden" name="slug" value={slug} />
+              <input type="hidden" name="id" value={p.id} />
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-400">
+                Descuento en packs y clases (%)
+                <input
+                  name="discountPct"
+                  type="number"
+                  min={0}
+                  max={100}
+                  defaultValue={p.discountPct ?? ""}
+                  placeholder="0"
+                  className="w-full rounded-xl border border-white/15 bg-surface px-3 py-2.5 text-sm text-white focus:border-brand-400 focus:outline-none"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-400">
+                Precio fijo por hora de su clase individual
+                <MoneyInput name="privatePrice" defaultValue={p.privatePriceCents ? p.privatePriceCents / 100 : 0} placeholder="Usa la lista" />
+              </label>
+              <p className="text-[11px] text-slate-500 sm:col-span-2">
+                Se aplica solo al vender un pack o agendar una particular (siempre podés cambiar el precio a mano). Lo ya cobrado no cambia.
+              </p>
+            </ActionForm>
+          ) : (
+            <p className="mt-1 text-sm text-slate-400">
+              {p.discountPct ? `${p.discountPct}% de descuento` : "Sin descuento"}
+              {p.privatePriceCents ? ` · clase individual ${formatCents(p.privatePriceCents)}/h` : ""}
+            </p>
+          )}
+        </div>
 
         {asistencias.length > 0 && (
           <div className="mt-4">

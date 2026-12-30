@@ -5,7 +5,16 @@ import { ActionForm } from "@/components/ui/action-form";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PersonaPicker } from "@/components/panel/persona-picker";
 
-type Persona = { id: string; name: string; phone: string | null; type: "ALUMNO" | "JUGADOR" };
+import { precioPackConDescuento } from "@/lib/clases-precios";
+
+type Persona = {
+  id: string;
+  name: string;
+  phone: string | null;
+  type: "ALUMNO" | "JUGADOR";
+  discountPct?: number | null;
+  privatePriceCents?: number | null;
+};
 export type PlanLite = { id: string; name: string; classes: number | null; pricePesos: number };
 
 const inputClass =
@@ -30,17 +39,19 @@ export function VenderPackForm({
   action: (fd: FormData) => Promise<{ error?: string }>;
   buscar?: (slug: string, q: string) => Promise<Persona[]>;
   /** Si viene, el pack es para esta persona (perfil del alumno). */
-  persona?: { id: string; name: string; phone: string };
+  persona?: { id: string; name: string; phone: string; discountPct?: number | null };
 }) {
   const [planId, setPlanId] = useState(planes[0]?.id ?? "");
+  const [desc, setDesc] = useState<number>(persona?.discountPct ?? 0);
   const plan = planes.find((p) => p.id === planId);
+  const precio = plan ? precioPackConDescuento(Math.round(plan.pricePesos * 100), desc) / 100 : 0;
 
   if (planes.length === 0) {
-    return <p className="text-sm text-slate-400">Primero creá los packs que ofrecés en la pestaña Planes.</p>;
+    return <p className="text-sm text-slate-400">Primero creá los packs que ofrecés en la pestaña Precios.</p>;
   }
 
   return (
-    <ActionForm action={action} submitLabel="Registrar pack" reset okText="✓ Pack registrado." className="grid gap-3 sm:grid-cols-2">
+    <ActionForm action={action} onOk={() => !persona && setDesc(0)} submitLabel="Registrar pack" reset okText="✓ Pack registrado." className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="month" value={month} />
       {persona ? (
@@ -51,7 +62,14 @@ export function VenderPackForm({
         </>
       ) : (
         buscar && <div className="sm:col-span-2">
-          <PersonaPicker slug={slug} search={buscar} label="Alumno" inputClass={inputClass} labelClass={labelClass} />
+          <PersonaPicker
+            slug={slug}
+            search={buscar}
+            label="Alumno"
+            inputClass={inputClass}
+            labelClass={labelClass}
+            onSelect={(p) => setDesc(p?.discountPct ?? 0)}
+          />
         </div>
       )}
       <label className={labelClass}>
@@ -66,7 +84,8 @@ export function VenderPackForm({
       </label>
       <label className={labelClass}>
         Precio
-        <MoneyInput key={planId} name="price" defaultValue={plan?.pricePesos ?? 0} />
+        <MoneyInput key={`${planId}-${desc}`} name="price" defaultValue={precio} />
+        {desc > 0 && <span className="text-[11px] font-normal text-emerald-300">Con su {desc}% de descuento</span>}
       </label>
       <label className={labelClass}>
         Pagó ahora (opcional)

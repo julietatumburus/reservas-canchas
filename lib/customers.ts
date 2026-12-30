@@ -5,6 +5,8 @@ export type PersonaLite = {
   name: string;
   phone: string | null;
   type: "ALUMNO" | "JUGADOR";
+  discountPct?: number | null;
+  privatePriceCents?: number | null;
 };
 
 export const digits = (s: string | null | undefined) => {
@@ -107,7 +109,7 @@ export async function searchCustomers(clubId: string, q: string): Promise<Person
           }
         : {}),
     },
-    select: { id: true, name: true, phone: true, type: true },
+    select: { id: true, name: true, phone: true, type: true, discountPct: true, privatePriceCents: true },
     orderBy: { updatedAt: "desc" },
     take: 8,
   });

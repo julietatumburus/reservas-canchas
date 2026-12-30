@@ -90,7 +90,7 @@ export default async function TurnosFijosPage({
                   {f.customerName}
                   {f.kind === "CLASS" && (
                     <span className="ml-2 rounded-md bg-accent-500/20 px-1.5 py-0.5 align-middle text-[10px] uppercase tracking-wide text-accent-300">
-                      clase{f.instructor ? ` · ${f.instructor}` : ""}
+                      {f.groupId ? "grupo" : "clase"}{f.instructor ? ` · ${f.instructor}` : ""}
                     </span>
                   )}
                   <span className="ml-2 font-normal text-slate-400">
@@ -107,7 +107,15 @@ export default async function TurnosFijosPage({
                   {f.validUntil ? ` hasta ${fmtFecha(f.validUntil)}` : ""}
                 </p>
               </div>
-              {canEdit && (
+              {canEdit && f.groupId && (
+                <Link
+                  href={`/club/${slug}/panel/clases/grupos/${f.groupId}`}
+                  className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/5"
+                >
+                  Ver grupo
+                </Link>
+              )}
+              {canEdit && !f.groupId && (
                 <div className="flex items-center gap-2">
                 <Link
                   href={`/club/${slug}/panel/reservas/fijos/${f.id}`}

@@ -1,0 +1,461 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { requireClubAccess } from "@/lib/club";
+import { timeToMinutes } from "@/lib/slots";
+import { dateOnlyUtc, isValidDateStr, todayInTz, shiftDate } from "@/lib/availability";
+import { resolveCustomer } from "@/lib/customers";
+import { audit } from "@/lib/audit";
+import {
+  ATT_STATUSES,
+  isMonthStr,
+  monthEnd,
+  monthOf,
+  monthStart,
+  pickPack,
+  PAY_METHODS,
+  type AttStatus,
+} from "@/lib/clases";
+
+type Result = { error?: string };
+
+const SPORTS = ["PADEL", "TENIS", "FUTBOL", "OTRO"] as const;
+const str = (fd: FormData, k: string, max = 120) => String(fd.get(k) ?? "").trim().slice(0, max);
+const pesosToCents = (v: FormDataEntryValue | null) =>
+  Math.min(99_999_999, Math.max(0, Math.round(Number(String(v ?? "0").replace(/[^\d]/g, "")) || 0))) * 100;
+
+function refresh(slug: string, groupId?: string) {
+  revalidatePath(`/club/${slug}/panel/clases`, "layout");
+  if (groupId) revalidatePath(`/club/${slug}/panel/clases/grupos/${groupId}`);
+  revalidatePath(`/club/${slug}/panel/reservas`);
+}
+
+async function grupoDelClub(clubId: string, id: string) {
+  return prisma.classGroup.findFirst({ where: { id, clubId } });
+}
+
+function parseDays(fd: FormData) {
+  return [...new Set(fd.getAll("days").map(Number))]
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    .sort();
+}
+
+// ---- Grupos -------------------------------------------------------------------
+
+function grupoData(fd: FormData) {
+  const sportRaw = str(fd, "sport");
+  const cap = Number(fd.get("capacity") ?? "");
+  return {
+    name: str(fd, "name", 60).replace(/\s+/g, " "),
+    sport: (SPORTS as readonly string[]).includes(sportRaw) ? (sportRaw as (typeof SPORTS)[number]) : "PADEL",
+    instructor: str(fd, "instructor", 60) || null,
+    capacity: Number.isInteger(cap) && cap > 0 && cap <= 100 ? cap : null,
+    notes: str(fd, "notes", 500) || null,
+  };
+}
+
+export async function crearGrupo(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+  const data = grupoData(fd);
+  if (data.name.length < 2) return { error: "Poné un nombre al grupo (ej. Adultos 17:30)." };
+  const g = await prisma.classGroup.create({ data: { ...data, clubId: club.id } });
+  refresh(slug);
+  redirect(`/club/${slug}/panel/clases/grupos/${g.id}`);
+}
+
+export async function editarGrupo(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const id = str(fd, "id");
+  const { club } = await requireClubAccess(slug);
+  const g = await grupoDelClub(club.id, id);
+  if (!g) return { error: "Grupo no encontrado." };
+  const data = grupoData(fd);
+  if (data.name.length < 2) return { error: "Poné un nombre al grupo." };
+  await prisma.$transaction([
+    prisma.classGroup.update({ where: { id }, data }),
+    // El nombre y el profe se ven en la agenda.
+    prisma.recurringBooking.updateMany({
+      where: { groupId: id, clubId: club.id },
+      data: { customerName: data.name, instructor: data.instructor },
+    }),
+  ]);
+  refresh(slug, id);
+  return {};
+}
+
+/** Cierra un horario del grupo desde hoy (o lo borra si todavía no empezó). */
+async function terminarHorario(clubId: string, tz: string, id: string) {
+  const fijo = await prisma.recurringBooking.findFirst({ where: { id, clubId, groupId: { not: null } } });
+  if (!fijo) return;
+  const ayer = dateOnlyUtc(shiftDate(todayInTz(tz), -1));
+  if (fijo.validFrom > ayer) {
+    await prisma.recurringBooking.delete({ where: { id } });
+  } else if (!fijo.validUntil || fijo.validUntil > ayer) {
+    await prisma.recurringBooking.update({ where: { id }, data: { validUntil: ayer } });
+  }
+}
+
+/** Archiva el grupo: deja de bloquear la agenda; asistencias y packs quedan. */
+export async function archivarGrupo(fd: FormData) {
+  const slug = str(fd, "slug");
+  const id = str(fd, "id");
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const g = await grupoDelClub(club.id, id);
+  if (!g) return;
+  const archivar = g.active;
+  if (archivar) {
+    const horarios = await prisma.recurringBooking.findMany({ where: { groupId: id, clubId: club.id }, select: { id: true } });
+    for (const h of horarios) await terminarHorario(club.id, club.timezone, h.id);
+  }
+  await prisma.classGroup.update({ where: { id }, data: { active: !archivar } });
+  refresh(slug, id);
+}
+
+// ---- Horarios del grupo (bloquean la cancha en la agenda) ---------------------
+
+export async function agregarHorarioGrupo(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const groupId = str(fd, "groupId");
+  const { club } = await requireClubAccess(slug);
+  const g = await grupoDelClub(club.id, groupId);
+  if (!g || !g.active) return { error: "Grupo no encontrado." };
+
+  const courtId = str(fd, "courtId");
+  const dayOfWeek = Number(fd.get("dayOfWeek"));
+  const startMinutes = timeToMinutes(str(fd, "start"));
+  const duration = Number(fd.get("duration"));
+  if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return { error: "Día inválido." };
+  if (startMinutes === null || ![60, 90, 120].includes(duration) || startMinutes + duration > 24 * 60) {
+    return { error: "Horario inválido." };
+  }
+  const court = await prisma.court.findFirst({ where: { id: courtId, clubId: club.id } });
+  if (!court) return { error: "Cancha no encontrada." };
+
+  const endMinutes = startMinutes + duration;
+  const today = dateOnlyUtc(todayInTz(club.timezone));
+  const choque = await prisma.recurringBooking.findFirst({
+    where: {
+      clubId: club.id,
+      courtId,
+      dayOfWeek,
+      active: true,
+      startMinutes: { lt: endMinutes },
+      endMinutes: { gt: startMinutes },
+      OR: [{ validUntil: null }, { validUntil: { gte: today } }],
+    },
+    select: { customerName: true },
+  });
+  if (choque) return { error: `En ese horario ya está el turno fijo de ${choque.customerName}.` };
+
+  await prisma.recurringBooking.create({
+    data: {
+      clubId: club.id,
+      courtId,
+      groupId,
+      dayOfWeek,
+      startMinutes,
+      endMinutes,
+      priceCents: 0, // lo que se cobra son los packs
+      customerName: g.name,
+      kind: "CLASS",
+      instructor: g.instructor,
+      validFrom: today,
+    },
+  });
+  refresh(slug, groupId);
+  return {};
+}
+
+export async function quitarHorarioGrupo(fd: FormData) {
+  const slug = str(fd, "slug");
+  const groupId = str(fd, "groupId");
+  const { club } = await requireClubAccess(slug);
+  await terminarHorario(club.id, club.timezone, str(fd, "id"));
+  refresh(slug, groupId);
+}
+
+// ---- Alumnos del grupo ----------------------------------------------------------
+
+export async function agregarMiembro(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const groupId = str(fd, "groupId");
+  const { club } = await requireClubAccess(slug);
+  const g = await grupoDelClub(club.id, groupId);
+  if (!g) return { error: "Grupo no encontrado." };
+  const name = str(fd, "customerName", 80);
+  if (name.length < 2) return { error: "Elegí o escribí el alumno." };
+  const customerId = await resolveCustomer({
+    clubId: club.id,
+    customerId: str(fd, "customerId") || null,
+    name,
+    phone: str(fd, "customerPhone", 30),
+  });
+  if (!customerId) return { error: "No se pudo cargar el alumno." };
+  const ya = await prisma.groupMember.findUnique({ where: { groupId_customerId: { groupId, customerId } } });
+  if (ya) return { error: "Ya está en el grupo." };
+  await prisma.groupMember.create({ data: { groupId, customerId, days: parseDays(fd) } });
+  refresh(slug, groupId);
+  return {};
+}
+
+export async function editarDiasMiembro(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+  const m = await prisma.groupMember.findFirst({
+    where: { id: str(fd, "id"), group: { clubId: club.id } },
+  });
+  if (!m) return;
+  await prisma.groupMember.update({ where: { id: m.id }, data: { days: parseDays(fd) } });
+  refresh(slug, m.groupId);
+}
+
+export async function quitarMiembro(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+  const m = await prisma.groupMember.findFirst({
+    where: { id: str(fd, "id"), group: { clubId: club.id } },
+  });
+  if (!m) return;
+  await prisma.groupMember.delete({ where: { id: m.id } });
+  refresh(slug, m.groupId);
+}
+
+// ---- Asistencia -----------------------------------------------------------------
+
+export type AsistenciaRow = { customerId: string; status: AttStatus; debits: boolean };
+
+/**
+ * Guarda la asistencia de una clase (un día de un grupo). Cada fila que
+ * descuenta toma una clase del pack del alumno de ese mes.
+ */
+export async function guardarAsistencia(fd: FormData): Promise<Result & { ok?: boolean }> {
+  const slug = str(fd, "slug");
+  const groupId = str(fd, "groupId");
+  const date = str(fd, "date");
+  const startMinutes = timeToMinutes(str(fd, "start"));
+  const { club, user } = await requireClubAccess(slug);
+  const g = await grupoDelClub(club.id, groupId);
+  if (!g) return { error: "Grupo no encontrado." };
+  if (!isValidDateStr(date) || startMinutes === null) return { error: "Fecha u horario inválido." };
+  if (date > todayInTz(club.timezone)) return { error: "No se puede tomar asistencia de una clase futura." };
+
+  let rows: AsistenciaRow[];
+  try {
+    const raw = JSON.parse(String(fd.get("rows") ?? "[]")) as unknown;
+    if (!Array.isArray(raw) || raw.length > 200) throw new Error();
+    rows = raw.map((r) => {
+      const o = r as Record<string, unknown>;
+      const status = String(o.status) as AttStatus;
+      if (typeof o.customerId !== "string" || !ATT_STATUSES.includes(status)) throw new Error();
+      return { customerId: o.customerId, status, debits: Boolean(o.debits) };
+    });
+  } catch {
+    return { error: "Datos inválidos." };
+  }
+  const ids = [...new Set(rows.map((r) => r.customerId))];
+  if (ids.length !== rows.length) return { error: "Hay un alumno repetido." };
+  const validos = await prisma.customer.count({ where: { clubId: club.id, id: { in: ids } } });
+  if (validos !== ids.length) return { error: "Alumno no encontrado." };
+
+  const month = monthOf(date);
+  await prisma.$transaction(async (tx) => {
+    let session = await tx.classSession.findFirst({
+      where: { clubId: club.id, groupId, date: dateOnlyUtc(date), startMinutes },
+    });
+    if (!session) {
+      session = await tx.classSession.create({
+        data: { clubId: club.id, groupId, date: dateOnlyUtc(date), startMinutes, createdBy: user.email ?? null },
+      });
+    }
+    await tx.attendance.deleteMany({ where: { sessionId: session.id, customerId: { notIn: ids } } });
+    for (const r of rows) {
+      const packId = r.debits ? await pickPack(tx, club.id, r.customerId, month, session.id) : null;
+      await tx.attendance.upsert({
+        where: { sessionId_customerId: { sessionId: session.id, customerId: r.customerId } },
+        create: { sessionId: session.id, customerId: r.customerId, status: r.status, debits: r.debits, packId },
+        update: { status: r.status, debits: r.debits, packId },
+      });
+    }
+  });
+  refresh(slug, groupId);
+  return { ok: true };
+}
+
+/** Borra la asistencia de una clase (ej. se cargó por error o no se dictó). */
+export async function borrarClase(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+  const s = await prisma.classSession.findFirst({ where: { id: str(fd, "id"), clubId: club.id } });
+  if (!s) return;
+  await prisma.classSession.delete({ where: { id: s.id } });
+  refresh(slug, s.groupId ?? undefined);
+  redirect(`/club/${slug}/panel/clases${s.groupId ? `/grupos/${s.groupId}` : ""}`);
+}
+
+// ---- Planes de packs --------------------------------------------------------------
+
+function planData(fd: FormData) {
+  const libre = fd.get("libre") === "1";
+  const n = Number(fd.get("classes"));
+  return {
+    name: str(fd, "name", 60).replace(/\s+/g, " "),
+    classes: libre ? null : Number.isInteger(n) && n > 0 && n <= 100 ? n : NaN,
+    priceCents: pesosToCents(fd.get("price")),
+  };
+}
+
+export async function crearPlan(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const d = planData(fd);
+  if (d.name.length < 2) return { error: "Poné un nombre (ej. Pack 8 clases)." };
+  if (Number.isNaN(d.classes)) return { error: "Cantidad de clases inválida." };
+  await prisma.packPlan.create({ data: { ...d, clubId: club.id } });
+  refresh(slug);
+  return {};
+}
+
+export async function editarPlan(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const id = str(fd, "id");
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const d = planData(fd);
+  if (d.name.length < 2) return { error: "Poné un nombre." };
+  if (Number.isNaN(d.classes)) return { error: "Cantidad de clases inválida." };
+  const r = await prisma.packPlan.updateMany({ where: { id, clubId: club.id }, data: d });
+  if (r.count === 0) return { error: "Plan no encontrado." };
+  refresh(slug);
+  return {};
+}
+
+export async function togglePlan(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const p = await prisma.packPlan.findFirst({ where: { id: str(fd, "id"), clubId: club.id } });
+  if (!p) return;
+  await prisma.packPlan.update({ where: { id: p.id }, data: { active: !p.active } });
+  refresh(slug);
+}
+
+// ---- Packs vendidos y pagos ---------------------------------------------------------
+
+function pagoData(fd: FormData) {
+  const method = str(fd, "method");
+  const fecha = str(fd, "paidAt");
+  return {
+    amountCents: pesosToCents(fd.get("amount")),
+    method: PAY_METHODS.some((p) => p.v === method) ? method : "EFECTIVO",
+    paidAt: isValidDateStr(fecha) ? new Date(`${fecha}T12:00:00.000Z`) : new Date(),
+    notes: str(fd, "payNotes", 200) || null,
+  };
+}
+
+/** Vende un pack a un alumno para un mes (vence el último día de ese mes). */
+export async function venderPack(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club, user } = await requireClubAccess(slug);
+  const month = str(fd, "month");
+  if (!isMonthStr(month)) return { error: "Mes inválido." };
+  const plan = await prisma.packPlan.findFirst({ where: { id: str(fd, "planId"), clubId: club.id } });
+  if (!plan) return { error: "Elegí el pack." };
+  const name = str(fd, "customerName", 80);
+  if (name.length < 2) return { error: "Elegí o escribí el alumno." };
+  const customerId = await resolveCustomer({
+    clubId: club.id,
+    customerId: str(fd, "customerId") || null,
+    name,
+    phone: str(fd, "customerPhone", 30),
+  });
+  if (!customerId) return { error: "No se pudo cargar el alumno." };
+
+  const priceCents = fd.get("price") ? pesosToCents(fd.get("price")) : plan.priceCents;
+  const pago = pagoData(fd);
+  await prisma.studentPack.create({
+    data: {
+      clubId: club.id,
+      customerId,
+      planId: plan.id,
+      name: plan.name,
+      classes: plan.classes,
+      priceCents,
+      month: monthStart(month),
+      expiresAt: monthEnd(month),
+      notes: str(fd, "notes", 300) || null,
+      ...(pago.amountCents > 0
+        ? { payments: { create: { ...pago, recordedBy: user.email ?? null } } }
+        : {}),
+    },
+  });
+  // Clases de ese mes que ya se habían tomado "sin pack": ahora descuentan de este.
+  const sueltas = await prisma.attendance.findMany({
+    where: {
+      customerId,
+      debits: true,
+      packId: null,
+      session: { clubId: club.id, date: { gte: monthStart(month), lte: monthEnd(month) } },
+    },
+    orderBy: { session: { date: "asc" } },
+    select: { id: true },
+  });
+  for (const a of sueltas) {
+    const packId = await pickPack(prisma, club.id, customerId, month);
+    if (packId) await prisma.attendance.update({ where: { id: a.id }, data: { packId } });
+  }
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/clientes/${customerId}`);
+  return {};
+}
+
+export async function registrarPago(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club, user } = await requireClubAccess(slug);
+  const pack = await prisma.studentPack.findFirst({ where: { id: str(fd, "packId"), clubId: club.id } });
+  if (!pack) return { error: "Pack no encontrado." };
+  const pago = pagoData(fd);
+  if (pago.amountCents <= 0) return { error: "Cargá el monto." };
+  await prisma.packPayment.create({ data: { ...pago, packId: pack.id, recordedBy: user.email ?? null } });
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/clientes/${pack.customerId}`);
+  return {};
+}
+
+export async function borrarPago(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club, user } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const p = await prisma.packPayment.findFirst({
+    where: { id: str(fd, "id"), pack: { clubId: club.id } },
+    include: { pack: { select: { customerId: true, name: true } } },
+  });
+  if (!p) return;
+  await prisma.packPayment.delete({ where: { id: p.id } });
+  await audit(user, "PACK_PAYMENT_DELETE", null, {
+    clubId: club.id,
+    pack: p.pack.name,
+    amountCents: p.amountCents,
+    method: p.method,
+  });
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/clientes/${p.pack.customerId}`);
+}
+
+/** Borra un pack vendido (y sus pagos). Las asistencias quedan "sin pack". */
+export async function borrarPack(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club, user } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const p = await prisma.studentPack.findFirst({
+    where: { id: str(fd, "id"), clubId: club.id },
+    include: { payments: { select: { amountCents: true } } },
+  });
+  if (!p) return;
+  await prisma.studentPack.delete({ where: { id: p.id } });
+  await audit(user, "PACK_DELETE", null, {
+    clubId: club.id,
+    pack: p.name,
+    paidCents: p.payments.reduce((s, x) => s + x.amountCents, 0),
+  });
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/clientes/${p.customerId}`);
+}

@@ -924,6 +924,12 @@ export async function borrarPersona(formData: FormData) {
   const slug = String(formData.get("slug"));
   const id = String(formData.get("id") ?? "");
   const { club } = await requireClubAccess(slug);
+  // Con packs o asistencias de clases no se borra: se perderían los pagos.
+  const conClases = await prisma.customer.findFirst({
+    where: { id, clubId: club.id, OR: [{ packs: { some: {} } }, { attendance: { some: {} } }] },
+    select: { id: true },
+  });
+  if (conClases) redirect(`/club/${slug}/panel/clientes/${id}?noborrar=1`);
   await prisma.customer.deleteMany({ where: { id, clubId: club.id } });
   revalidatePath(`/club/${slug}/panel/clientes`);
   redirect(`/club/${slug}/panel/clientes`);

@@ -138,6 +138,10 @@ model Club {
   bookings          Booking[]
   recurringBookings RecurringBooking[]
   customers         Customer[]
+  classGroups       ClassGroup[]
+  packPlans         PackPlan[]
+  studentPacks      StudentPack[]
+  classSessions     ClassSession[]
   payments          Payment[]
   priceRules        PriceRule[]
   logo              ClubLogo?
@@ -352,6 +356,9 @@ model RecurringBooking {
   endMinutes   Int // exclusivo
   priceCents   Int    @default(0)
 
+  // Horario de un grupo de clases (si es de un grupo).
+  groupId String?
+
   customerName  String
   customerPhone String?
   notes         String?
@@ -368,9 +375,10 @@ model RecurringBooking {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  club     Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  court    Court     @relation(fields: [courtId], references: [id], onDelete: Cascade)
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  club     Club        @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  court    Court       @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  group    ClassGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([courtId, dayOfWeek])
   @@index([clubId])
@@ -564,13 +572,155 @@ model Customer {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  club      Club               @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  user      User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
-  bookings  Booking[]
-  recurring RecurringBooking[]
-  classes   ClassAttendee[]
+  club       Club               @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user       User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  bookings   Booking[]
+  recurring  RecurringBooking[]
+  classes    ClassAttendee[]
+  groups     GroupMember[]
+  packs      StudentPack[]
+  attendance Attendance[]
 
   @@unique([clubId, userId])
   @@index([clubId, name])
   @@index([clubId, phoneDigits])
+}
+
+// ----------------------------------------------------------------------------
+// Clases por grupos: packs mensuales, asistencia y pagos
+// ----------------------------------------------------------------------------
+
+// Grupo de alumnos (ej. "Adolescentes martes y jueves"). Sus horarios son
+// turnos fijos (RecurringBooking con groupId) que ocupan la cancha.
+model ClassGroup {
+  id         String    @id @default(cuid())
+  clubId     String
+  name       String
+  sport      SportType @default(PADEL)
+  instructor String?
+  capacity   Int? // cupo del turno (opcional)
+  notes      String?
+  active     Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club      Club               @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  schedules RecurringBooking[]
+  members   GroupMember[]
+  sessions  ClassSession[]
+
+  @@index([clubId])
+}
+
+model GroupMember {
+  id         String   @id @default(cuid())
+  groupId    String
+  customerId String
+  days       Int[] // días del grupo a los que va (0=dom…6=sáb); vacío = todos
+  createdAt  DateTime @default(now())
+
+  group    ClassGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  customer Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, customerId])
+  @@index([customerId])
+}
+
+// Plan de pack que ofrece el club (ej. "Pack 8 clases" $40.000; libre = sin tope).
+model PackPlan {
+  id         String   @id @default(cuid())
+  clubId     String
+  name       String
+  classes    Int? // null = libre (sin tope de clases en el mes)
+  priceCents Int      @default(0)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  club  Club          @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  packs StudentPack[]
+
+  @@index([clubId])
+}
+
+// Pack que compró un alumno para un mes. Vence el último día de ese mes.
+model StudentPack {
+  id         String   @id @default(cuid())
+  clubId     String
+  customerId String
+  planId     String?
+  name       String // copia del nombre del plan al venderlo
+  classes    Int? // copia: cantidad de clases (null = libre)
+  priceCents Int      @default(0)
+  month      DateTime @db.Date // primer día del mes
+  expiresAt  DateTime @db.Date // último día del mes
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  club       Club          @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  plan       PackPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  payments   PackPayment[]
+  attendance Attendance[]
+
+  @@index([clubId, month])
+  @@index([customerId, month])
+}
+
+model PackPayment {
+  id          String   @id @default(cuid())
+  packId      String
+  amountCents Int
+  method      String // EFECTIVO | TRANSFERENCIA | OTRO
+  paidAt      DateTime @default(now())
+  recordedBy  String? // email de quien lo registró
+  notes       String?
+
+  pack StudentPack @relation(fields: [packId], references: [id], onDelete: Cascade)
+
+  @@index([packId])
+}
+
+// Una clase dictada (un día de un grupo, o una clase suelta).
+model ClassSession {
+  id           String   @id @default(cuid())
+  clubId       String
+  groupId      String?
+  date         DateTime @db.Date
+  startMinutes Int?
+  notes        String?
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  club       Club         @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  group      ClassGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  attendance Attendance[]
+
+  @@unique([groupId, date, startMinutes])
+  @@index([clubId, date])
+}
+
+enum AttendanceStatus {
+  PRESENTE
+  AVISO // faltó con aviso (puede recuperar en el mes)
+  AUSENTE // faltó sin aviso
+  RECUPERA // vino a recuperar a otro grupo/día
+}
+
+model Attendance {
+  id         String           @id @default(cuid())
+  sessionId  String
+  customerId String
+  status     AttendanceStatus
+  debits     Boolean // si descuenta una clase del pack
+  packId     String? // pack del que se descontó
+  createdAt  DateTime         @default(now())
+
+  session  ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  pack     StudentPack? @relation(fields: [packId], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, customerId])
+  @@index([packId])
+  @@index([customerId])
 }

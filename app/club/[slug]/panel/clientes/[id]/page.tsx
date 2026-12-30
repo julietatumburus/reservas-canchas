@@ -8,6 +8,10 @@ import { editarPersona, borrarPersona } from "../../actions";
 import { PersonaForm } from "@/components/panel/persona-form";
 import { ConfirmForm } from "@/components/ui/confirm-form";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { todayInTz } from "@/lib/availability";
+import { monthLabel, monthOf, packSummary, STATUS_LABEL } from "@/lib/clases";
+import { VenderPackForm } from "@/components/clases/vender-pack-form";
+import { venderPack } from "../../clases/actions";
 
 const fmt = (d: Date, tz: string) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -20,8 +24,15 @@ const fmt = (d: Date, tz: string) =>
     timeZone: tz,
   }).format(d);
 
-export default async function PersonaPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
+export default async function PersonaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; id: string }>;
+  searchParams: Promise<{ noborrar?: string }>;
+}) {
   const { slug, id } = await params;
+  const { noborrar } = await searchParams;
   const { club } = await requireClubAccess(slug);
 
   const p = await prisma.customer.findFirst({
@@ -36,7 +47,9 @@ export default async function PersonaPage({ params }: { params: Promise<{ slug: 
   });
   if (!p) notFound();
 
-  const [reservas, clases, agg] = await Promise.all([
+  const today = todayInTz(club.timezone);
+  const mesActual = monthOf(today);
+  const [reservas, clases, agg, grupos, packs, asistencias, planes] = await Promise.all([
     prisma.booking.findMany({
       where: { clubId: club.id, customerId: p.id },
       include: { court: { select: { name: true } } },
@@ -54,6 +67,26 @@ export default async function PersonaPage({ params }: { params: Promise<{ slug: 
       _count: true,
       _sum: { priceCents: true },
     }),
+    prisma.groupMember.findMany({
+      where: { customerId: p.id, group: { clubId: club.id } },
+      select: { days: true, group: { select: { id: true, name: true, active: true } } },
+    }),
+    prisma.studentPack.findMany({
+      where: { clubId: club.id, customerId: p.id },
+      orderBy: [{ month: "desc" }, { createdAt: "desc" }],
+      take: 12,
+      include: {
+        payments: { select: { amountCents: true } },
+        _count: { select: { attendance: { where: { debits: true } } } },
+      },
+    }),
+    prisma.attendance.findMany({
+      where: { customerId: p.id, session: { clubId: club.id } },
+      orderBy: { session: { date: "desc" } },
+      take: 15,
+      include: { session: { select: { date: true, startMinutes: true, groupId: true, group: { select: { name: true } } } } },
+    }),
+    prisma.packPlan.findMany({ where: { clubId: club.id, active: true }, orderBy: [{ classes: "asc" }, { name: "asc" }] }),
   ]);
   const hoy = new Date();
   const wa = digits(p.phone);
@@ -104,11 +137,11 @@ export default async function PersonaPage({ params }: { params: Promise<{ slug: 
         />
       </section>
 
-      {fijosVigentes.length > 0 && (
+      {fijosVigentes.filter((r) => !r.groupId).length > 0 && (
         <section className="mt-6">
           <p className="mb-2 text-sm font-semibold text-white">Turnos fijos</p>
           <div className="space-y-2">
-            {fijosVigentes.map((r) => (
+            {fijosVigentes.filter((r) => !r.groupId).map((r) => (
               <Link
                 key={r.id}
                 href={`/club/${slug}/panel/reservas/fijos/${r.id}`}
@@ -124,6 +157,83 @@ export default async function PersonaPage({ params }: { params: Promise<{ slug: 
           </div>
         </section>
       )}
+
+      <section className="mt-6 rounded-2xl border border-white/8 bg-surface/50 p-5">
+        <p className="text-sm font-semibold text-white">Clases</p>
+        <p className="mt-1 text-sm text-slate-400">
+          {grupos.length === 0
+            ? "No está en ningún grupo."
+            : grupos.map((m, i) => (
+                <span key={m.group.id}>
+                  {i > 0 && " · "}
+                  <Link href={`/club/${slug}/panel/clases/grupos/${m.group.id}`} className="text-brand-200 hover:underline">
+                    {m.group.name}
+                  </Link>
+                  {!m.group.active && " (archivado)"}
+                </span>
+              ))}
+        </p>
+
+        {packs.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {packs.map((k) => {
+              const paid = k.payments.reduce((a, x) => a + x.amountCents, 0);
+              const r = packSummary({ classes: k.classes, priceCents: k.priceCents, used: k._count.attendance, paidCents: paid });
+              return (
+                <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 px-3 py-2 text-sm">
+                  <span className="text-slate-200">
+                    {monthLabel(k.month.toISOString().slice(0, 7))} · {k.name} ·{" "}
+                    <span className={r.excedido ? "text-red-300" : "text-slate-400"}>
+                      {k.classes === null ? `${r.usadas} clases` : `${r.usadas}/${k.classes}`}
+                    </span>
+                  </span>
+                  <Link
+                    href={`/club/${slug}/panel/clases/packs?mes=${k.month.toISOString().slice(0, 7)}`}
+                    className={`text-xs ${r.pagado ? "text-emerald-300" : "text-amber-300"}`}
+                  >
+                    {r.pagado ? `✓ ${formatCents(k.priceCents)}` : `Debe ${formatCents(r.saldoCents)}`}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-medium text-brand-200">+ Pack de {monthLabel(mesActual)}</summary>
+          <div className="mt-3">
+            <VenderPackForm
+              slug={slug}
+              month={mesActual}
+              monthLabel={monthLabel(mesActual)}
+              today={today}
+              planes={planes.map((x) => ({ id: x.id, name: x.name, classes: x.classes, pricePesos: x.priceCents / 100 }))}
+              action={venderPack}
+              persona={{ id: p.id, name: p.name, phone: p.phone ?? "" }}
+            />
+          </div>
+        </details>
+
+        {asistencias.length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-medium text-slate-400">Últimas clases</p>
+            <ul className="mt-1 space-y-1 text-sm">
+              {asistencias.map((a) => (
+                <li key={a.id} className="flex justify-between gap-2 text-slate-300">
+                  <span className="truncate">
+                    {new Intl.DateTimeFormat("es-AR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(a.session.date)}
+                    {a.session.startMinutes !== null ? ` ${minutesToTime(a.session.startMinutes)}` : ""} · {a.session.group?.name ?? "Clase"}
+                  </span>
+                  <span className="shrink-0 text-xs text-slate-400">
+                    {STATUS_LABEL[a.status]}
+                    {a.debits ? " · descontó" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
 
       <section className="mt-6">
         <p className="mb-2 text-sm font-semibold text-white">Historial de reservas</p>
@@ -170,8 +280,14 @@ export default async function PersonaPage({ params }: { params: Promise<{ slug: 
       <section className="mt-8 rounded-2xl border border-red-500/15 bg-red-500/5 p-5">
         <p className="text-sm font-semibold text-white">Borrar de la base</p>
         <p className="mt-1 text-xs text-slate-400">
-          Sus reservas y turnos fijos no se borran: quedan con el nombre cargado.
+          Sus reservas y turnos fijos no se borran: quedan con el nombre cargado. Si tiene packs o
+          asistencias de clases no se puede borrar (para no perder los pagos).
         </p>
+        {noborrar && (
+          <p className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+            No se puede borrar: tiene packs o asistencias de clases registradas.
+          </p>
+        )}
         <ConfirmForm action={borrarPersona} message={`¿Borrar a ${p.name} de la base? Sus reservas quedan como están.`} className="mt-3">
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="id" value={p.id} />

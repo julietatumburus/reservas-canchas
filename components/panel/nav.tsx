@@ -3,11 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BoltIcon, CalendarIcon, ChartIcon, MenuIcon } from "@/components/icons";
+import { BoltIcon, CalendarIcon, ChartIcon, MenuIcon, RacketIcon } from "@/components/icons";
 
 const items = [
   { seg: "", label: "Resumen", exact: true },
   { seg: "/reservas", label: "Reservas", exact: false },
+  { seg: "/clases", label: "Clases", exact: false },
   { seg: "/recaudacion", label: "Recaudación", exact: false },
   { seg: "/clientes", label: "Alumnos y jugadores", exact: false },
   { seg: "/canchas", label: "Canchas", exact: false },
@@ -16,10 +17,11 @@ const items = [
   { seg: "/ajustes", label: "Ajustes", exact: false },
 ];
 
-// En el celular: barra inferior tipo app con las 3 secciones más usadas + "Más".
+// En el celular: barra inferior tipo app con las 4 secciones más usadas + "Más".
 const TABS = [
   { seg: "", label: "Inicio", exact: true, Icon: BoltIcon },
   { seg: "/reservas", label: "Reservas", exact: false, Icon: CalendarIcon },
+  { seg: "/clases", label: "Clases", exact: false, Icon: RacketIcon },
   { seg: "/recaudacion", label: "Caja", exact: false, Icon: ChartIcon },
 ];
 const MAS = items.filter((i) => !TABS.some((t) => t.seg === i.seg));
@@ -56,7 +58,7 @@ export function PanelNav({ slug }: { slug: string }) {
 
       {/* Celular: barra inferior */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-bg-soft/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {TABS.map(({ seg, label, exact, Icon }) => {
             const active = isActive(seg, exact);
             return (

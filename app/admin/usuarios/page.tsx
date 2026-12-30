@@ -301,6 +301,8 @@ const ACCIONES: Record<string, string> = {
   CLUB_CREATE: "Creó un club",
   CLUB_RENAME: "Cambió el nombre de un club",
   DEPOSIT_REFUND: "Devolvió una seña",
+  PACK_PAYMENT_DELETE: "Borró un pago de pack",
+  PACK_DELETE: "Borró un pack de clases",
   MEMBER_INVITE: "Invitó al club a",
   MEMBER_INVITE_RESEND: "Reenvió invitación a",
 };

@@ -37,6 +37,8 @@ export default async function EditarTurnoFijoPage({
     }),
   ]);
   if (!fijo) notFound();
+  // Los horarios de grupos de clases se manejan desde el grupo.
+  if (fijo.groupId) redirect(`/club/${slug}/panel/clases/grupos/${fijo.groupId}`);
   if (!courts.some((c) => c.id === fijo.courtId)) {
     courts.push({ id: fijo.courtId, name: fijo.court.name });
   }

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { requireClubAccess } from "@/lib/club";
-import { timeToMinutes } from "@/lib/slots";
+import { minutesToTime, timeToMinutes } from "@/lib/slots";
 import { dateOnlyUtc, isValidDateStr, todayInTz, shiftDate, dayOfWeekOf, localToUtc } from "@/lib/availability";
 import { validarSlot, purgeExpiredPending } from "@/lib/booking";
 import { resolveCustomer } from "@/lib/customers";
@@ -67,7 +67,11 @@ export async function crearGrupo(fd: FormData): Promise<Result> {
   const { club } = await requireClubAccess(slug);
   const data = grupoData(fd);
   if (data.name.length < 2) return { error: "Poné un nombre al grupo (ej. Adultos 17:30)." };
+  const today = dateOnlyUtc(todayInTz(club.timezone));
+  const r = await leerHorarios(club.id, fd.get("horarios"), today);
+  if ("error" in r) return r;
   const g = await prisma.classGroup.create({ data: { ...data, clubId: club.id } });
+  if (r.franjas.length > 0) await crearFranjasGrupo(club.id, g, r.franjas, today);
   refresh(slug);
   redirect(`/club/${slug}/panel/clases/grupos/${g.id}`);
 }
@@ -122,55 +126,104 @@ export async function archivarGrupo(fd: FormData) {
 
 // ---- Horarios del grupo (bloquean la cancha en la agenda) ---------------------
 
+const DIA_CORTO = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+type Franja = { day: number; start: number; end: number; courtId: string };
+
+/**
+ * Lee los horarios del form (JSON de filas {days, start, end, courtId}) y los
+ * valida: canchas del club, hasta > desde, sin pisarse entre sí ni con otros
+ * turnos fijos vigentes desde `desde`.
+ */
+async function leerHorarios(
+  clubId: string,
+  raw: FormDataEntryValue | null,
+  desde: Date,
+): Promise<{ error: string } | { franjas: Franja[] }> {
+  let rows: { days: unknown; start: unknown; end: unknown; courtId: unknown }[];
+  try {
+    rows = JSON.parse(String(raw ?? "[]"));
+    if (!Array.isArray(rows) || rows.length > 20) throw new Error();
+  } catch {
+    return { error: "Horarios inválidos." };
+  }
+  const courts = new Map(
+    (await prisma.court.findMany({ where: { clubId, active: true }, select: { id: true, name: true } })).map((c) => [c.id, c.name]),
+  );
+  const franjas: Franja[] = [];
+  for (const r of rows) {
+    const start = timeToMinutes(String(r.start ?? ""));
+    const end = timeToMinutes(String(r.end ?? ""));
+    const courtId = String(r.courtId ?? "");
+    const days = Array.isArray(r.days) ? [...new Set(r.days.map(Number))] : [];
+    if (!courts.has(courtId)) return { error: "Elegí la cancha." };
+    if (start === null || end === null || end <= start) return { error: "La hora \"hasta\" tiene que ser después de \"desde\"." };
+    if (end - start < 15 || end - start > 6 * 60) return { error: "Revisá la duración de la clase." };
+    if (days.length === 0 || days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) return { error: "Elegí al menos un día." };
+    for (const day of days) franjas.push({ day, start, end, courtId });
+  }
+  if (franjas.length === 0) return { franjas };
+  for (let a = 0; a < franjas.length; a++)
+    for (let b = a + 1; b < franjas.length; b++) {
+      const x = franjas[a], y = franjas[b];
+      if (x.day === y.day && x.courtId === y.courtId && x.start < y.end && y.start < x.end)
+        return { error: `Hay dos horarios que se pisan el ${DIA_CORTO[x.day]}.` };
+    }
+  for (const f of franjas) {
+    const choque = await prisma.recurringBooking.findFirst({
+      where: {
+        clubId,
+        courtId: f.courtId,
+        dayOfWeek: f.day,
+        active: true,
+        startMinutes: { lt: f.end },
+        endMinutes: { gt: f.start },
+        OR: [{ validUntil: null }, { validUntil: { gte: desde } }],
+      },
+      select: { customerName: true },
+    });
+    if (choque)
+      return {
+        error: `${DIA_CORTO[f.day]} ${minutesToTime(f.start)} en ${courts.get(f.courtId)}: ya está el turno fijo de ${choque.customerName}.`,
+      };
+  }
+  return { franjas };
+}
+
+function crearFranjasGrupo(
+  clubId: string,
+  g: { id: string; name: string; instructor: string | null },
+  franjas: Franja[],
+  desde: Date,
+) {
+  return prisma.recurringBooking.createMany({
+    data: franjas.map((f) => ({
+      clubId,
+      courtId: f.courtId,
+      groupId: g.id,
+      dayOfWeek: f.day,
+      startMinutes: f.start,
+      endMinutes: f.end,
+      priceCents: 0, // lo que se cobra son los packs
+      customerName: g.name,
+      kind: "CLASS" as const,
+      instructor: g.instructor,
+      validFrom: desde,
+    })),
+  });
+}
+
+/** Agrega horarios al grupo (varios días a la vez, cada fila con su horario). */
 export async function agregarHorarioGrupo(fd: FormData): Promise<Result> {
   const slug = str(fd, "slug");
   const groupId = str(fd, "groupId");
   const { club } = await requireClubAccess(slug);
   const g = await grupoDelClub(club.id, groupId);
   if (!g || !g.active) return { error: "Grupo no encontrado." };
-
-  const courtId = str(fd, "courtId");
-  const dayOfWeek = Number(fd.get("dayOfWeek"));
-  const startMinutes = timeToMinutes(str(fd, "start"));
-  const duration = Number(fd.get("duration"));
-  if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return { error: "Día inválido." };
-  if (startMinutes === null || ![60, 90, 120].includes(duration) || startMinutes + duration > 24 * 60) {
-    return { error: "Horario inválido." };
-  }
-  const court = await prisma.court.findFirst({ where: { id: courtId, clubId: club.id } });
-  if (!court) return { error: "Cancha no encontrada." };
-
-  const endMinutes = startMinutes + duration;
   const today = dateOnlyUtc(todayInTz(club.timezone));
-  const choque = await prisma.recurringBooking.findFirst({
-    where: {
-      clubId: club.id,
-      courtId,
-      dayOfWeek,
-      active: true,
-      startMinutes: { lt: endMinutes },
-      endMinutes: { gt: startMinutes },
-      OR: [{ validUntil: null }, { validUntil: { gte: today } }],
-    },
-    select: { customerName: true },
-  });
-  if (choque) return { error: `En ese horario ya está el turno fijo de ${choque.customerName}.` };
-
-  await prisma.recurringBooking.create({
-    data: {
-      clubId: club.id,
-      courtId,
-      groupId,
-      dayOfWeek,
-      startMinutes,
-      endMinutes,
-      priceCents: 0, // lo que se cobra son los packs
-      customerName: g.name,
-      kind: "CLASS",
-      instructor: g.instructor,
-      validFrom: today,
-    },
-  });
+  const r = await leerHorarios(club.id, fd.get("horarios"), today);
+  if ("error" in r) return r;
+  if (r.franjas.length === 0) return { error: "Elegí al menos un día." };
+  await crearFranjasGrupo(club.id, g, r.franjas, today);
   refresh(slug, groupId);
   return {};
 }
@@ -521,7 +574,7 @@ export async function crearParticular(fd: FormData): Promise<Result> {
   const courtId = str(fd, "courtId");
   const date = str(fd, "date");
   const startMinutes = timeToMinutes(str(fd, "start"));
-  const duration = Number(fd.get("duration"));
+  const endRaw = timeToMinutes(str(fd, "end"));
   const semanal = fd.get("semanal") === "1";
   const instructor = str(fd, "instructor", 60) || null;
   const priceCents = pesosToCents(fd.get("price"));
@@ -530,34 +583,38 @@ export async function crearParticular(fd: FormData): Promise<Result> {
 
   if (name.length < 2) return { error: "Elegí o escribí el alumno." };
   if (!isValidDateStr(date)) return { error: "Fecha inválida." };
-  if (startMinutes === null || ![30, 45, 60, 90, 120].includes(duration) || startMinutes + duration > 24 * 60) {
-    return { error: "Horario inválido." };
+  if (startMinutes === null || endRaw === null || endRaw <= startMinutes) {
+    return { error: "La hora \"hasta\" tiene que ser después de \"desde\"." };
   }
+  if (endRaw - startMinutes < 15 || endRaw - startMinutes > 6 * 60) return { error: "Revisá la duración de la clase." };
   const today = todayInTz(club.timezone);
   if (date < today) return { error: "La fecha ya pasó." };
   const court = await prisma.court.findFirst({ where: { id: courtId, clubId: club.id, active: true } });
   if (!court) return { error: "Cancha no encontrada." };
-  const endMinutes = startMinutes + duration;
+  const endMinutes = endRaw;
 
   const customerId = await resolveCustomer({ clubId: club.id, customerId: str(fd, "customerId") || null, name, phone });
 
   if (semanal) {
-    const dayOfWeek = dayOfWeekOf(date);
-    const choque = await prisma.recurringBooking.findFirst({
-      where: {
-        clubId: club.id,
-        courtId,
-        dayOfWeek,
-        active: true,
-        startMinutes: { lt: endMinutes },
-        endMinutes: { gt: startMinutes },
-        OR: [{ validUntil: null }, { validUntil: { gte: dateOnlyUtc(date) } }],
-      },
-      select: { customerName: true },
-    });
-    if (choque) return { error: `En ese horario ya está el turno fijo de ${choque.customerName}.` };
-    await prisma.recurringBooking.create({
-      data: {
+    const dias = parseDays(fd);
+    const days = dias.length > 0 ? dias : [dayOfWeekOf(date)];
+    for (const dayOfWeek of days) {
+      const choque = await prisma.recurringBooking.findFirst({
+        where: {
+          clubId: club.id,
+          courtId,
+          dayOfWeek,
+          active: true,
+          startMinutes: { lt: endMinutes },
+          endMinutes: { gt: startMinutes },
+          OR: [{ validUntil: null }, { validUntil: { gte: dateOnlyUtc(date) } }],
+        },
+        select: { customerName: true },
+      });
+      if (choque) return { error: `${DIA_CORTO[dayOfWeek]}: en ese horario ya está el turno fijo de ${choque.customerName}.` };
+    }
+    await prisma.recurringBooking.createMany({
+      data: days.map((dayOfWeek) => ({
         clubId: club.id,
         courtId,
         dayOfWeek,
@@ -567,10 +624,10 @@ export async function crearParticular(fd: FormData): Promise<Result> {
         customerName: name,
         customerPhone: phone || null,
         customerId,
-        kind: "CLASS",
+        kind: "CLASS" as const,
         instructor,
         validFrom: dateOnlyUtc(date),
-      },
+      })),
     });
   } else {
     const { error } = await validarSlot(club.timezone, courtId, date, startMinutes, endMinutes);

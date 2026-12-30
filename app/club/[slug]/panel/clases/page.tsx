@@ -6,6 +6,7 @@ import { todayInTz, dayOfWeekOf, dateOnlyUtc } from "@/lib/availability";
 import { activeByMonth, goesOn, monthLabel, monthOf, monthStart, shiftMonth } from "@/lib/clases";
 import { ActionForm } from "@/components/ui/action-form";
 import { GrupoFields } from "@/components/clases/grupo-fields";
+import { HorariosInput } from "@/components/clases/horarios-input";
 import { crearGrupo } from "./actions";
 
 const DIAS = [
@@ -29,7 +30,8 @@ export default async function ClasesPage({ params }: { params: Promise<{ slug: s
   const base = `/club/${slug}/panel/clases`;
 
   const meses = Array.from({ length: 6 }, (_, i) => shiftMonth(mes, i - 5));
-  const [grupos, archivados, sesionesHoy, packsMes, activos] = await Promise.all([
+  const [courts, grupos, archivados, sesionesHoy, packsMes, activos] = await Promise.all([
+    prisma.court.findMany({ where: { clubId: club.id, active: true }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } }),
     prisma.classGroup.findMany({
       where: { clubId: club.id, active: true },
       orderBy: { name: "asc" },
@@ -243,6 +245,14 @@ export default async function ClasesPage({ params }: { params: Promise<{ slug: s
           <ActionForm action={crearGrupo} submitLabel="Crear grupo" className="mt-4 grid gap-3 sm:grid-cols-2" footerClass="sm:col-span-2">
             <input type="hidden" name="slug" value={slug} />
             <GrupoFields />
+            {courts.length > 0 && (
+              <div className="sm:col-span-2">
+                <p className="mb-2 text-xs font-medium text-slate-400">
+                  Horarios: tocá los días (ej. Lun y Mié) y poné desde–hasta. Si otro día es a otra hora, agregá otro horario.
+                </p>
+                <HorariosInput courts={courts} />
+              </div>
+            )}
           </ActionForm>
         </details>
 

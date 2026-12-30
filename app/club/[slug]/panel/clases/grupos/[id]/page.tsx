@@ -10,6 +10,7 @@ import { ConfirmForm } from "@/components/ui/confirm-form";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PersonaPicker } from "@/components/panel/persona-picker";
 import { GrupoFields, inputClass, labelClass } from "@/components/clases/grupo-fields";
+import { HorariosInput } from "@/components/clases/horarios-input";
 import { buscarPersonas } from "../../../actions";
 import {
   agregarHorarioGrupo,
@@ -78,7 +79,9 @@ export default async function GrupoPage({
     }),
   ]);
 
-  const vigentes = g.schedules.filter((s) => !s.validUntil || s.validUntil >= todayD);
+  const vigentes = g.schedules
+    .filter((s) => !s.validUntil || s.validUntil >= todayD)
+    .sort((a, b) => ORDEN.indexOf(a.dayOfWeek) - ORDEN.indexOf(b.dayOfWeek) || a.startMinutes - b.startMinutes);
   const diasGrupo = [...new Set(vigentes.map((s) => s.dayOfWeek))].sort((a, b) => ORDEN.indexOf(a) - ORDEN.indexOf(b));
 
   // Columnas de la planilla: cada clase programada del mes (hasta hoy) + las cargadas.
@@ -180,47 +183,14 @@ export default async function GrupoPage({
           </p>
         )}
         {g.active && courts.length > 0 && (
-          <ActionForm
-            action={agregarHorarioGrupo}
-            submitLabel="Agregar horario"
-            className="mt-3 grid gap-3 rounded-2xl border border-white/8 bg-surface/30 p-4 sm:grid-cols-4"
-            footerClass="sm:col-span-4"
-          >
-            <input type="hidden" name="slug" value={slug} />
-            <input type="hidden" name="groupId" value={g.id} />
-            <label className={labelClass}>
-              Día
-              <select name="dayOfWeek" defaultValue="2" className={inputClass}>
-                {ORDEN.map((d) => (
-                  <option key={d} value={d}>
-                    {DIA_LARGO[d]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={labelClass}>
-              Hora
-              <input type="time" name="start" required step={1800} defaultValue="17:30" className={inputClass} />
-            </label>
-            <label className={labelClass}>
-              Duración
-              <select name="duration" defaultValue="60" className={inputClass}>
-                <option value="60">1 h</option>
-                <option value="90">1 h 30</option>
-                <option value="120">2 h</option>
-              </select>
-            </label>
-            <label className={labelClass}>
-              Cancha
-              <select name="courtId" className={inputClass}>
-                {courts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </ActionForm>
+          <details className="mt-3 rounded-2xl border border-white/8 bg-surface/30 p-4" open={vigentes.length === 0}>
+            <summary className="cursor-pointer text-sm font-semibold text-brand-200">+ Agregar horarios</summary>
+            <ActionForm action={agregarHorarioGrupo} submitLabel="Guardar horarios" reset okText="✓ Horarios agregados." className="mt-3 space-y-3">
+              <input type="hidden" name="slug" value={slug} />
+              <input type="hidden" name="groupId" value={g.id} />
+              <HorariosInput courts={courts} required />
+            </ActionForm>
+          </details>
         )}
       </section>
 

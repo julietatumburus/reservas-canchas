@@ -9,6 +9,7 @@ import { PersonaPicker } from "@/components/panel/persona-picker";
 import { inputClass, labelClass } from "@/components/clases/grupo-fields";
 import { buscarPersonas } from "../../actions";
 import { crearParticular } from "../actions";
+import { RepetirDias } from "@/components/clases/repetir-dias";
 
 const DIAS = 14;
 
@@ -144,18 +145,12 @@ export default async function ParticularesPage({
               <input type="date" name="date" required min={today} defaultValue={today} className={inputClass} />
             </label>
             <label className={labelClass}>
-              Hora
+              Desde
               <input type="time" name="start" required step={900} defaultValue="18:00" className={inputClass} />
             </label>
             <label className={labelClass}>
-              Duración
-              <select name="duration" defaultValue="60" className={inputClass}>
-                <option value="30">30 min</option>
-                <option value="45">45 min</option>
-                <option value="60">1 h</option>
-                <option value="90">1 h 30</option>
-                <option value="120">2 h</option>
-              </select>
+              Hasta
+              <input type="time" name="end" required step={900} defaultValue="19:00" className={inputClass} />
             </label>
             <label className={labelClass}>
               Cancha
@@ -180,10 +175,9 @@ export default async function ParticularesPage({
               Precio
               <MoneyInput name="price" />
             </label>
-            <label className="flex items-center gap-2 text-sm text-slate-300 sm:col-span-3">
-              <input type="checkbox" name="semanal" value="1" className="h-4 w-4 accent-brand-400" />
-              Se repite todas las semanas (mismo día y hora)
-            </label>
+            <div className="sm:col-span-3">
+              <RepetirDias />
+            </div>
           </ActionForm>
         </details>
       )}

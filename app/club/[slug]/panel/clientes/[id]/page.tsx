@@ -11,7 +11,8 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { todayInTz } from "@/lib/availability";
 import { monthLabel, monthOf, packSummary, STATUS_LABEL } from "@/lib/clases";
 import { VenderPackForm } from "@/components/clases/vender-pack-form";
-import { venderPack } from "../../clases/actions";
+import { desvincularAlumno, invitarAlumno, venderPack } from "../../clases/actions";
+import { InvitarAlumno } from "@/components/clases/invitar-alumno";
 
 const fmt = (d: Date, tz: string) =>
   new Intl.DateTimeFormat("es-AR", {
@@ -38,6 +39,7 @@ export default async function PersonaPage({
   const p = await prisma.customer.findFirst({
     where: { id, clubId: club.id },
     include: {
+      user: { select: { email: true } },
       recurring: {
         where: { active: true },
         include: { court: { select: { name: true } } },
@@ -157,6 +159,42 @@ export default async function PersonaPage({
           </div>
         </section>
       )}
+
+      <section className="mt-6 rounded-2xl border border-white/8 bg-surface/50 p-5">
+        <p className="text-sm font-semibold text-white">App del alumno</p>
+        {p.userId ? (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-emerald-300">
+              ✓ Tiene la app vinculada{p.user?.email ? ` (${p.user.email})` : ""}: ve sus packs y clases en “Mis clases”.
+            </p>
+            {p.type === "ALUMNO" && (
+              <ConfirmForm action={desvincularAlumno} message="¿Desvincular su cuenta? Deja de ver sus clases en la app. Podés volver a invitarlo.">
+                <input type="hidden" name="slug" value={slug} />
+                <input type="hidden" name="id" value={p.id} />
+                <SubmitButton pendingText="…" className="text-xs text-slate-500 hover:text-red-300">
+                  Desvincular
+                </SubmitButton>
+              </ConfirmForm>
+            )}
+          </div>
+        ) : (
+          <div className="mt-2">
+            <InvitarAlumno
+              slug={slug}
+              id={p.id}
+              name={p.name}
+              email={p.email ?? ""}
+              phoneDigits={wa}
+              invitadoEl={
+                p.inviteSentAt && p.inviteExpires && p.inviteExpires > new Date()
+                  ? new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", timeZone: club.timezone }).format(p.inviteSentAt)
+                  : null
+              }
+              action={invitarAlumno}
+            />
+          </div>
+        )}
+      </section>
 
       <section className="mt-6 rounded-2xl border border-white/8 bg-surface/50 p-5">
         <p className="text-sm font-semibold text-white">Clases</p>

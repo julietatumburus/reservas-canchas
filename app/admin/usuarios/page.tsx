@@ -303,6 +303,8 @@ const ACCIONES: Record<string, string> = {
   DEPOSIT_REFUND: "Devolvió una seña",
   PACK_PAYMENT_DELETE: "Borró un pago de pack",
   PACK_DELETE: "Borró un pack de clases",
+  ALUMNO_INVITE: "Invitó a un alumno a la app",
+  ALUMNO_UNLINK: "Desvinculó la cuenta de un alumno",
   MEMBER_INVITE: "Invitó al club a",
   MEMBER_INVITE_RESEND: "Reenvió invitación a",
 };

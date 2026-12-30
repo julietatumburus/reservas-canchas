@@ -21,7 +21,15 @@ export default async function PostLoginPage() {
 
   // Jugadores (sin club): a sus turnos. Los clubes nuevos se crean desde
   // /registrar-club, un link que el superadmin pasa a mano (no está en la web).
-  if (!membership) redirect("/mis-turnos");
+  // Alumnos (con clases en algún club y sin reservas propias): a sus clases.
+  if (!membership) {
+    const alumno = await prisma.customer.findFirst({
+      where: { userId: session.user.id, OR: [{ packs: { some: {} } }, { groups: { some: {} } }] },
+      select: { id: true },
+    });
+    const reservas = alumno ? await prisma.booking.count({ where: { userId: session.user.id } }) : 1;
+    redirect(alumno && reservas === 0 ? "/mis-clases" : "/mis-turnos");
+  }
 
   return (
     <RedirectTo

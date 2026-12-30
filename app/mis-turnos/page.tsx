@@ -8,6 +8,7 @@ import { ArrowRightIcon, CalendarIcon, ClockIcon } from "@/components/icons";
 import { cancelarMiTurno } from "./actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { CancelarTurno } from "@/components/player/cancelar-turno";
+import { PlayerTabs } from "@/components/player/player-tabs";
 import { CANCEL_LIMIT_HOURS, jugadorPuedeCancelar } from "@/lib/cancel-policy";
 
 function fmtFecha(d: Date, tz: string) {
@@ -76,6 +77,7 @@ export default async function MisTurnosPage() {
       </header>
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8">
+        <PlayerTabs active="turnos" />
         <h1 className="text-2xl font-bold tracking-tight text-white">Mis turnos</h1>
         <p className="mt-1 text-sm text-slate-400">
           Acá ves tus reservas y podés cancelarlas antes del horario.

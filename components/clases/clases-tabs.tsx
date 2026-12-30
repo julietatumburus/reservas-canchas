@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 const TABS = [
   { seg: "", label: "Grupos y asistencia" },
+  { seg: "/particulares", label: "Particulares" },
   { seg: "/packs", label: "Packs y pagos" },
   { seg: "/planes", label: "Planes" },
 ];

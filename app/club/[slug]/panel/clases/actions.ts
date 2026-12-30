@@ -2,12 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { requireClubAccess } from "@/lib/club";
 import { timeToMinutes } from "@/lib/slots";
-import { dateOnlyUtc, isValidDateStr, todayInTz, shiftDate } from "@/lib/availability";
+import { dateOnlyUtc, isValidDateStr, todayInTz, shiftDate, dayOfWeekOf, localToUtc } from "@/lib/availability";
+import { validarSlot, purgeExpiredPending } from "@/lib/booking";
 import { resolveCustomer } from "@/lib/customers";
 import { audit } from "@/lib/audit";
+import { hit, HOUR } from "@/lib/rate-limit";
+import { crearInvitacionAlumno } from "@/lib/alumno-invite";
+import { sendAlumnoInviteEmail } from "@/lib/email";
+import { appUrl } from "@/lib/email-template";
 import {
   ATT_STATUSES,
   isMonthStr,
@@ -458,4 +464,139 @@ export async function borrarPack(fd: FormData) {
   });
   refresh(slug);
   revalidatePath(`/club/${slug}/panel/clientes/${p.customerId}`);
+}
+
+// ---- Invitar al alumno a la app -------------------------------------------------
+
+export type InvitarResult = { error?: string; url?: string; emailEnviado?: boolean };
+
+/** Genera (o renueva) el link de invitación del alumno y, si tiene email, se lo manda. */
+export async function invitarAlumno(fd: FormData): Promise<InvitarResult> {
+  const slug = str(fd, "slug");
+  const { club, user } = await requireClubAccess(slug);
+  if (!hit(`alumno-invite:${user.id}`, 60, HOUR)) return { error: "Demasiadas invitaciones seguidas. Probá en un rato." };
+  const c = await prisma.customer.findFirst({ where: { id: str(fd, "id"), clubId: club.id } });
+  if (!c) return { error: "Alumno no encontrado." };
+  if (c.userId) return { error: "Ya tiene su cuenta vinculada." };
+
+  const emailForm = str(fd, "email").toLowerCase();
+  const email = emailForm && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailForm) ? emailForm : c.email;
+  if (email && email !== c.email) await prisma.customer.update({ where: { id: c.id }, data: { email } });
+
+  const token = await crearInvitacionAlumno(c.id);
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const base = appUrl() || (host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : "");
+  const url = `${base}/alumno/${token}`;
+  let emailEnviado = false;
+  if (email && fd.get("enviarEmail") === "1") {
+    emailEnviado = await sendAlumnoInviteEmail({ to: email, name: c.name, clubName: club.name, url });
+  }
+  await audit(user, "ALUMNO_INVITE", { id: c.id, email }, { clubId: club.id });
+  revalidatePath(`/club/${slug}/panel/clientes/${c.id}`);
+  return { url, emailEnviado };
+}
+
+/** Desvincula la cuenta del alumno (deja de ver sus clases). */
+export async function desvincularAlumno(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club, user } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const c = await prisma.customer.findFirst({ where: { id: str(fd, "id"), clubId: club.id, type: "ALUMNO" } });
+  if (!c || !c.userId) return;
+  await prisma.customer.update({ where: { id: c.id }, data: { userId: null, inviteTokenHash: null, inviteExpires: null } });
+  await audit(user, "ALUMNO_UNLINK", { id: c.id, email: c.email }, { clubId: club.id });
+  revalidatePath(`/club/${slug}/panel/clientes/${c.id}`);
+}
+
+// ---- Clases particulares ------------------------------------------------------------
+
+/**
+ * Clase particular: una sola vez (reserva tipo clase) o todas las semanas
+ * (turno fijo tipo clase). En los dos casos ocupa la cancha en la agenda.
+ */
+export async function crearParticular(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+
+  const courtId = str(fd, "courtId");
+  const date = str(fd, "date");
+  const startMinutes = timeToMinutes(str(fd, "start"));
+  const duration = Number(fd.get("duration"));
+  const semanal = fd.get("semanal") === "1";
+  const instructor = str(fd, "instructor", 60) || null;
+  const priceCents = pesosToCents(fd.get("price"));
+  const name = str(fd, "customerName", 80);
+  const phone = str(fd, "customerPhone", 30);
+
+  if (name.length < 2) return { error: "Elegí o escribí el alumno." };
+  if (!isValidDateStr(date)) return { error: "Fecha inválida." };
+  if (startMinutes === null || ![30, 45, 60, 90, 120].includes(duration) || startMinutes + duration > 24 * 60) {
+    return { error: "Horario inválido." };
+  }
+  const today = todayInTz(club.timezone);
+  if (date < today) return { error: "La fecha ya pasó." };
+  const court = await prisma.court.findFirst({ where: { id: courtId, clubId: club.id, active: true } });
+  if (!court) return { error: "Cancha no encontrada." };
+  const endMinutes = startMinutes + duration;
+
+  const customerId = await resolveCustomer({ clubId: club.id, customerId: str(fd, "customerId") || null, name, phone });
+
+  if (semanal) {
+    const dayOfWeek = dayOfWeekOf(date);
+    const choque = await prisma.recurringBooking.findFirst({
+      where: {
+        clubId: club.id,
+        courtId,
+        dayOfWeek,
+        active: true,
+        startMinutes: { lt: endMinutes },
+        endMinutes: { gt: startMinutes },
+        OR: [{ validUntil: null }, { validUntil: { gte: dateOnlyUtc(date) } }],
+      },
+      select: { customerName: true },
+    });
+    if (choque) return { error: `En ese horario ya está el turno fijo de ${choque.customerName}.` };
+    await prisma.recurringBooking.create({
+      data: {
+        clubId: club.id,
+        courtId,
+        dayOfWeek,
+        startMinutes,
+        endMinutes,
+        priceCents,
+        customerName: name,
+        customerPhone: phone || null,
+        customerId,
+        kind: "CLASS",
+        instructor,
+        validFrom: dateOnlyUtc(date),
+      },
+    });
+  } else {
+    const { error } = await validarSlot(club.timezone, courtId, date, startMinutes, endMinutes);
+    if (error) return { error };
+    await purgeExpiredPending(courtId);
+    try {
+      await prisma.booking.create({
+        data: {
+          clubId: club.id,
+          courtId,
+          startTime: localToUtc(date, startMinutes, club.timezone),
+          endTime: localToUtc(date, endMinutes, club.timezone),
+          status: "CONFIRMED",
+          priceCents,
+          customerName: name,
+          customerPhone: phone || null,
+          customerId,
+          kind: "CLASS",
+          instructor,
+        },
+      });
+    } catch {
+      return { error: "Ese horario se acaba de ocupar." };
+    }
+  }
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/reservas/fijos`);
+  return {};
 }

@@ -569,6 +569,11 @@ model Customer {
   notes       String?
   userId      String? // cuenta del jugador (si reserva online)
 
+  // Invitación al alumno para ver sus clases en la app (link de un solo uso).
+  inviteTokenHash String?   @unique
+  inviteExpires   DateTime?
+  inviteSentAt    DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

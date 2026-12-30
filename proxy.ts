@@ -13,6 +13,8 @@ const GLOBAL_PREFIXES = [
   "/admin",
   "/api",
   "/club-logo",
+  "/alumno",
+  "/mis-clases",
 ];
 
 function isGlobalPath(pathname: string): boolean {

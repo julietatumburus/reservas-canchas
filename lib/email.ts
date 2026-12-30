@@ -258,3 +258,31 @@ export async function sendClubInviteEmail(opts: {
     return false;
   }
 }
+
+/** Invitación a un alumno para ver su pack y sus clases en la app. */
+export async function sendAlumnoInviteEmail(opts: {
+  to: string;
+  name: string;
+  clubName: string;
+  url: string;
+}): Promise<boolean> {
+  try {
+    return await sendEmail({
+      to: opts.to,
+      subject: `${opts.clubName} te invitó a ver tus clases en MiCancha`,
+      html: emailLayout({
+        preheader: "Mirá tu pack del mes y las clases que tomaste.",
+        eyebrow: "Invitación",
+        title: `¡Hola ${opts.name.split(" ")[0]}!`,
+        body:
+          p(`<strong>${esc(opts.clubName)}</strong> te invitó a MiCancha para que veas tus clases.`) +
+          p("Vas a poder ver el pack que tenés este mes, cuántas clases te quedan, los pagos y tu asistencia."),
+        cta: { label: "Aceptar invitación", url: opts.url },
+        footnote: "Entrá con Google o creá tu cuenta en un minuto. Si no esperabas este mail, podés ignorarlo.",
+      }),
+    });
+  } catch (e) {
+    console.error("[email] invitación de alumno", e);
+    return false;
+  }
+}

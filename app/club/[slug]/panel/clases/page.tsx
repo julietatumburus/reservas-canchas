@@ -5,6 +5,7 @@ import { formatCents, minutesToTime } from "@/lib/slots";
 import { todayInTz, dayOfWeekOf, dateOnlyUtc } from "@/lib/availability";
 import { activeByMonth, goesOn, monthLabel, monthOf, monthStart, shiftMonth } from "@/lib/clases";
 import { ActionForm } from "@/components/ui/action-form";
+import { AddPanel, Card } from "@/components/ui/card";
 import { GrupoFields } from "@/components/clases/grupo-fields";
 import { HorariosInput } from "@/components/clases/horarios-input";
 import { crearGrupo } from "./actions";
@@ -20,8 +21,15 @@ const DIAS = [
 ];
 const DIA_CORTO = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
-export default async function ClasesPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ClasesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ nuevo?: string }>;
+}) {
   const { slug } = await params;
+  const sp = await searchParams;
   const { club } = await requireClubAccess(slug);
   const today = todayInTz(club.timezone);
   const todayD = dateOnlyUtc(today);
@@ -107,157 +115,124 @@ export default async function ClasesPage({ params }: { params: Promise<{ slug: s
   const bajas = [...prev].filter((id) => !cur.has(id)).length;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Clases de hoy */}
       <section>
         <h2 className="text-lg font-semibold text-white">Clases de hoy</h2>
         {hoy.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-400">Hoy no hay clases de grupos.</p>
+          <p className="mt-2 rounded-2xl border border-dashed border-white/10 px-4 py-4 text-sm text-slate-400">Hoy no hay clases de grupos.</p>
         ) : (
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {hoy.map(({ g, s, esperados, tomada }) => (
-              <div key={s.id} className="rounded-2xl border border-white/8 bg-surface/50 p-4">
-                <p className="font-semibold text-white">{g.name}</p>
-                <p className="text-sm text-slate-400">
-                  {minutesToTime(s.startMinutes)}–{minutesToTime(s.endMinutes)} · {s.court.name}
-                  {g.instructor ? ` · ${g.instructor}` : ""}
-                </p>
-                <p className="mt-1 text-sm text-slate-300">
-                  {tomada === null ? `${esperados} anotados` : `✓ Asistencia tomada · vinieron ${tomada}`}
-                </p>
-                <Link
-                  href={`${base}/asistencia/${g.id}?fecha=${today}&hora=${minutesToTime(s.startMinutes)}`}
-                  className="mt-3 inline-block rounded-lg bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-2 text-sm font-semibold text-[#06121f]"
+              <Link
+                key={s.id}
+                href={`${base}/asistencia/${g.id}?fecha=${today}&hora=${minutesToTime(s.startMinutes)}`}
+                className="block rounded-2xl border border-white/8 bg-surface/60 p-4 active:scale-[0.99]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-2xl font-bold text-white">{minutesToTime(s.startMinutes)}</p>
+                    <p className="truncate font-semibold text-white">{g.name}</p>
+                    <p className="truncate text-sm text-slate-400">
+                      {s.court.name}
+                      {g.instructor ? ` · ${g.instructor}` : ""}
+                    </p>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${tomada === null ? "bg-white/10 text-slate-300" : "bg-emerald-500/15 text-emerald-300"}`}>
+                    {tomada === null ? `${esperados} anotados` : `✓ vinieron ${tomada}`}
+                  </span>
+                </div>
+                <span
+                  className={`mt-3 block rounded-xl py-3 text-center text-sm font-semibold ${
+                    tomada === null ? "bg-gradient-to-r from-brand-400 to-accent-400 text-[#06121f]" : "border border-white/15 text-slate-200"
+                  }`}
                 >
-                  {tomada === null ? "Tomar asistencia" : "Ver / corregir"}
-                </Link>
-              </div>
+                  {tomada === null ? "Tomar asistencia" : "Ver o corregir asistencia"}
+                </span>
+              </Link>
             ))}
           </div>
         )}
+      </section>
+
+      {/* Accesos rápidos */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { href: `${base}/packs`, icon: "💵", t: "Cobrar o vender un pack" },
+          { href: `${base}/particulares?nueva=1`, icon: "🎾", t: "Agendar clase particular" },
+          { href: `?nuevo=1#nuevo-grupo`, icon: "👥", t: "Crear un grupo" },
+          { href: `${base}/planes`, icon: "🏷️", t: "Precios y packs" },
+        ].map((a) => (
+          <Link
+            key={a.t}
+            href={a.href}
+            className="flex min-h-24 flex-col justify-between rounded-2xl border border-white/8 bg-surface/50 p-4 hover:bg-white/[0.04] active:scale-[0.99]"
+          >
+            <span aria-hidden className="text-2xl">
+              {a.icon}
+            </span>
+            <span className="text-sm font-semibold leading-snug text-white">{a.t}</span>
+          </Link>
+        ))}
       </section>
 
       {/* Resumen del mes */}
-      <section className="grid gap-3 sm:grid-cols-3">
-        <Stat label={`Alumnos activos · ${monthLabel(mes)}`} value={String(cur.size)} sub={`${nuevos} nuevos · ${bajas} no volvieron`} />
-        <Stat label="Packs del mes" value={formatCents(vendido)} sub={`${packsMes.length} vendidos`} />
-        <Link href={`${base}/packs`} className="block">
-          <Stat label="Falta cobrar" value={formatCents(Math.max(0, vendido - cobrado))} sub={`Cobrado ${formatCents(cobrado)} · ver packs →`} warn={vendido > cobrado} />
+      <section className="grid grid-cols-3 gap-2 sm:gap-3">
+        <Stat label="Alumnos activos" value={String(cur.size)} sub={`${nuevos} nuevos`} />
+        <Stat label="Packs del mes" value={String(packsMes.length)} sub={formatCents(vendido)} />
+        <Link href={`${base}/packs?ver=deben`} className="block">
+          <Stat label="Falta cobrar" value={formatCents(Math.max(0, vendido - cobrado))} sub="ver quién debe →" warn={vendido > cobrado} />
         </Link>
       </section>
 
-      {/* Activos por mes */}
-      <section>
-        <h2 className="text-lg font-semibold text-white">Alumnos activos por mes</h2>
-        <p className="text-xs text-slate-500">Con pack en el mes o que vinieron al menos a una clase.</p>
-        <div className="mt-3 flex h-36 items-end gap-2 rounded-2xl border border-white/8 bg-surface/40 p-4">
-          {act.map((a) => (
-            <div key={a.m} className="flex flex-1 flex-col items-center gap-1">
-              <span className="text-sm font-semibold text-white">{a.n}</span>
-              <div
-                className={`w-full max-w-12 rounded-t-md ${a.m === mes ? "bg-brand-400" : "bg-brand-400/35"}`}
-                style={{ height: `${Math.max(4, (a.n / maxAct) * 72)}px` }}
-              />
-              <span className="text-[11px] text-slate-400">{monthLabel(a.m, true)}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Ocupación semanal */}
-      <section>
-        <h2 className="text-lg font-semibold text-white">Ocupación por turno</h2>
-        <p className="text-xs text-slate-500">Cuántos alumnos van a cada horario (según los días que eligió cada uno).</p>
-        {semana.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-400">Cargá horarios en los grupos para ver la ocupación.</p>
-        ) : (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {semana.map((dia) => (
-              <div key={dia.d} className="rounded-2xl border border-white/8 bg-surface/40 p-4">
-                <p className={`text-sm font-semibold ${dia.d === dow ? "text-brand-200" : "text-white"}`}>{dia.label}</p>
-                <ul className="mt-2 space-y-1.5">
-                  {dia.turnos.map(({ g, s, n }) => {
-                    const cap = g.capacity;
-                    const lleno = cap !== null && n >= cap;
-                    const pct = cap ? Math.min(100, (n / cap) * 100) : 0;
-                    return (
-                      <li key={s.id}>
-                        <Link href={`${base}/grupos/${g.id}`} className="block rounded-lg px-2 py-1.5 hover:bg-white/5">
-                          <div className="flex items-center justify-between gap-2 text-sm">
-                            <span className="truncate text-slate-200">
-                              <span className="text-slate-400">{minutesToTime(s.startMinutes)}</span> {g.name}
-                            </span>
-                            <span className={`shrink-0 font-semibold ${lleno ? "text-amber-300" : "text-white"}`}>
-                              {n}
-                              {cap ? `/${cap}` : ""}
-                            </span>
-                          </div>
-                          {cap && (
-                            <div className="mt-1 h-1 rounded-full bg-white/10">
-                              <div className={`h-1 rounded-full ${lleno ? "bg-amber-400" : "bg-brand-400"}`} style={{ width: `${pct}%` }} />
-                            </div>
-                          )}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
       {/* Grupos */}
-      <section>
+      <section className="space-y-2">
         <h2 className="text-lg font-semibold text-white">Grupos</h2>
-        <div className="mt-3 space-y-2">
-          {grupos.length === 0 && (
-            <p className="rounded-2xl border border-dashed border-white/10 bg-surface/30 px-5 py-6 text-center text-sm text-slate-400">
-              Todavía no hay grupos. Creá el primero abajo (ej. &quot;Adultos 17:30&quot;).
-            </p>
-          )}
-          {grupos.map((g) => (
-            <Link
-              key={g.id}
-              href={`${base}/grupos/${g.id}`}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/8 bg-surface/50 px-4 py-3 hover:bg-white/[0.04]"
-            >
-              <div className="min-w-0">
-                <p className="font-semibold text-white">{g.name}</p>
-                <p className="truncate text-sm text-slate-400">
-                  {g.schedules.length === 0
-                    ? "Sin horarios"
-                    : g.schedules.map((s) => `${DIA_CORTO[s.dayOfWeek]} ${minutesToTime(s.startMinutes)}`).join(" · ")}
-                  {g.instructor ? ` · ${g.instructor}` : ""}
-                </p>
-              </div>
-              <span className="text-sm text-slate-300">
-                {g.members.length} alumno{g.members.length === 1 ? "" : "s"}
-                {g.capacity ? ` · cupo ${g.capacity}` : ""} →
+        {grupos.length === 0 && (
+          <p className="rounded-2xl border border-dashed border-white/10 bg-surface/30 px-5 py-6 text-center text-sm text-slate-400">
+            Todavía no hay grupos. Creá el primero abajo (ej. &quot;Adultos 17:30&quot;).
+          </p>
+        )}
+        {grupos.map((g) => (
+          <Link
+            key={g.id}
+            href={`${base}/grupos/${g.id}`}
+            className="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-surface/50 px-4 py-3.5 hover:bg-white/[0.04] active:scale-[0.99]"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-white">{g.name}</p>
+              <p className="truncate text-sm text-slate-400">
+                {g.schedules.length === 0
+                  ? "Sin horarios"
+                  : g.schedules.map((s) => `${DIA_CORTO[s.dayOfWeek]} ${minutesToTime(s.startMinutes)}`).join(" · ")}
+              </p>
+            </div>
+            <span className="flex shrink-0 items-center gap-2 text-sm text-slate-300">
+              <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs">
+                {g.members.length}
+                {g.capacity ? `/${g.capacity}` : ""} 👤
               </span>
-            </Link>
-          ))}
-        </div>
+              <span aria-hidden className="text-slate-500">›</span>
+            </span>
+          </Link>
+        ))}
 
-        <details className="mt-4 rounded-2xl border border-white/8 bg-surface/30 p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-brand-200">+ Nuevo grupo</summary>
-          <ActionForm action={crearGrupo} submitLabel="Crear grupo" className="mt-4 grid gap-3 sm:grid-cols-2" footerClass="sm:col-span-2">
+        <AddPanel label="Nuevo grupo" id="nuevo-grupo" defaultOpen={Boolean(sp.nuevo) || grupos.length === 0}>
+          <ActionForm action={crearGrupo} submitLabel="Crear grupo" className="grid gap-3 sm:grid-cols-2" footerClass="sm:col-span-2" buttonClass="w-full rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-3 text-sm font-semibold text-[#06121f] disabled:opacity-60 sm:w-auto">
             <input type="hidden" name="slug" value={slug} />
             <GrupoFields />
             {courts.length > 0 && (
               <div className="sm:col-span-2">
-                <p className="mb-2 text-xs font-medium text-slate-400">
-                  Horarios: tocá los días (ej. Lun y Mié) y poné desde–hasta. Si otro día es a otra hora, agregá otro horario.
-                </p>
+                <p className="mb-2 text-sm font-medium text-white">¿Qué días y a qué hora?</p>
+                <p className="mb-2 text-xs text-slate-400">Tocá los días (ej. Lun y Mié) y poné desde–hasta. Si otro día es a otra hora, agregá otro horario.</p>
                 <HorariosInput courts={courts} />
               </div>
             )}
           </ActionForm>
-        </details>
+        </AddPanel>
 
         {archivados.length > 0 && (
-          <p className="mt-3 text-sm text-slate-500">
+          <p className="pt-1 text-sm text-slate-500">
             Archivados:{" "}
             {archivados.map((g, i) => (
               <span key={g.id}>
@@ -271,16 +246,75 @@ export default async function ClasesPage({ params }: { params: Promise<{ slug: s
         )}
       </section>
 
+      {/* Estadísticas (plegables) */}
+      <section className="space-y-3">
+        <Card title="Ocupación por turno" hint="Cuántos alumnos van a cada horario: para ver si conviene abrir otro día.">
+          {semana.length === 0 ? (
+            <p className="text-sm text-slate-400">Cargá horarios en los grupos para ver la ocupación.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {semana.map((dia) => (
+                <div key={dia.d} className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                  <p className={`text-sm font-semibold ${dia.d === dow ? "text-brand-200" : "text-white"}`}>{dia.label}</p>
+                  <ul className="mt-2 space-y-1.5">
+                    {dia.turnos.map(({ g, s, n }) => {
+                      const cap = g.capacity;
+                      const lleno = cap !== null && n >= cap;
+                      const pct = cap ? Math.min(100, (n / cap) * 100) : 0;
+                      return (
+                        <li key={s.id}>
+                          <Link href={`${base}/grupos/${g.id}`} className="block rounded-lg px-2 py-1.5 hover:bg-white/5">
+                            <div className="flex items-center justify-between gap-2 text-sm">
+                              <span className="truncate text-slate-200">
+                                <span className="text-slate-400">{minutesToTime(s.startMinutes)}</span> {g.name}
+                              </span>
+                              <span className={`shrink-0 font-semibold ${lleno ? "text-amber-300" : "text-white"}`}>
+                                {n}
+                                {cap ? `/${cap}` : ""}
+                              </span>
+                            </div>
+                            {cap && (
+                              <div className="mt-1 h-1.5 rounded-full bg-white/10">
+                                <div className={`h-1.5 rounded-full ${lleno ? "bg-amber-400" : "bg-brand-400"}`} style={{ width: `${pct}%` }} />
+                              </div>
+                            )}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card title="Alumnos activos por mes" hint={`${monthLabel(mes)}: ${cur.size} activos · ${nuevos} nuevos · ${bajas} no volvieron`}>
+          <p className="text-xs text-slate-500">Con pack en el mes o que vinieron al menos a una clase.</p>
+          <div className="mt-3 flex h-36 items-end gap-2">
+            {act.map((a) => (
+              <div key={a.m} className="flex flex-1 flex-col items-center gap-1">
+                <span className="text-sm font-semibold text-white">{a.n}</span>
+                <div
+                  className={`w-full max-w-12 rounded-t-md ${a.m === mes ? "bg-brand-400" : "bg-brand-400/35"}`}
+                  style={{ height: `${Math.max(4, (a.n / maxAct) * 72)}px` }}
+                />
+                <span className="text-[11px] text-slate-400">{monthLabel(a.m, true)}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </section>
     </div>
   );
 }
 
 function Stat({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: boolean }) {
   return (
-    <div className="h-full rounded-2xl border border-white/8 bg-surface/50 p-4">
-      <p className="text-xs text-slate-400">{label}</p>
-      <p className={`mt-1 text-xl font-bold ${warn ? "text-amber-300" : "text-white"}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
+    <div className="h-full rounded-2xl border border-white/8 bg-surface/50 p-3 sm:p-4">
+      <p className="text-[11px] leading-tight text-slate-400 sm:text-xs">{label}</p>
+      <p className={`mt-1 truncate text-base font-bold sm:text-xl ${warn ? "text-amber-300" : "text-white"}`}>{value}</p>
+      {sub && <p className="mt-0.5 truncate text-[11px] text-slate-500 sm:text-xs">{sub}</p>}
     </div>
   );
 }

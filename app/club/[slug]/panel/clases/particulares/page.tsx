@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddPanel } from "@/components/ui/card";
 import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { formatCents, minutesToTime } from "@/lib/slots";
@@ -27,7 +28,7 @@ export default async function ParticularesPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ profe?: string }>;
+  searchParams: Promise<{ profe?: string; nueva?: string }>;
 }) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -122,9 +123,8 @@ export default async function ParticularesPage({
       {courts.length === 0 ? (
         <p className="text-sm text-amber-300">Primero creá canchas en la sección Canchas.</p>
       ) : (
-        <details className="rounded-2xl border border-white/8 bg-surface/30 p-4" open={items.length === 0}>
-          <summary className="cursor-pointer text-sm font-semibold text-brand-200">+ Nueva clase particular</summary>
-          <div className="mt-4">
+        <AddPanel label="Nueva clase particular" defaultOpen={items.length === 0 || Boolean(sp.nueva)}>
+          <div>
             <ParticularForm
               slug={slug}
               today={today}
@@ -136,7 +136,7 @@ export default async function ParticularesPage({
               buscar={buscarPersonas}
             />
           </div>
-        </details>
+        </AddPanel>
       )}
 
       <section>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddPanel } from "@/components/ui/card";
 import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/slots";
@@ -88,9 +89,8 @@ export default async function PacksPage({
         <Stat label="Falta cobrar" value={formatCents(Math.max(0, vendido - cobrado))} warn={vendido > cobrado} />
       </section>
 
-      <details className="rounded-2xl border border-white/8 bg-surface/30 p-4" open={filas.length === 0}>
-        <summary className="cursor-pointer text-sm font-semibold text-brand-200">+ Registrar pack de {monthLabel(mes)}</summary>
-        <div className="mt-4">
+      <AddPanel label={`Registrar pack de ${monthLabel(mes)}`} defaultOpen={filas.length === 0}>
+        <div>
           <VenderPackForm
             slug={slug}
             month={mes}
@@ -101,7 +101,7 @@ export default async function PacksPage({
             buscar={buscarPersonas}
           />
         </div>
-      </details>
+      </AddPanel>
 
       <section>
         <div className="flex gap-2">
@@ -160,7 +160,9 @@ export default async function PacksPage({
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 {!pagado && (
                   <details className="w-full">
-                    <summary className="cursor-pointer text-sm font-medium text-brand-200">Registrar pago</summary>
+                    <summary className="flex cursor-pointer list-none items-center justify-center rounded-xl border border-brand-400/30 bg-brand-500/10 py-2.5 text-sm font-semibold text-brand-100 [&::-webkit-details-marker]:hidden">
+                      💵 Registrar pago
+                    </summary>
                     <div className="mt-2">
                       <PagoForm slug={slug} packId={p.id} saldoPesos={saldoCents / 100} today={today} action={registrarPago} />
                     </div>

@@ -1,3 +1,4 @@
+import { AddPanel } from "@/components/ui/card";
 import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/slots";
@@ -123,13 +124,12 @@ export default async function PlanesPage({ params }: { params: Promise<{ slug: s
       </ul>
 
       {esAdmin ? (
-        <div className="rounded-2xl border border-white/8 bg-surface/30 p-4">
-          <p className="mb-3 text-sm font-semibold text-white">Nuevo plan</p>
+        <AddPanel label="Nuevo pack" defaultOpen={planes.length === 0}>
           <ActionForm action={crearPlan} submitLabel="Crear plan" reset okText="✓ Plan creado." className="grid gap-3 sm:grid-cols-2" footerClass="sm:col-span-2">
             <input type="hidden" name="slug" value={slug} />
             <PlanFields />
           </ActionForm>
-        </div>
+        </AddPanel>
       ) : (
         <p className="text-sm text-slate-500">Los planes los configura el dueño o un admin del club.</p>
       )}

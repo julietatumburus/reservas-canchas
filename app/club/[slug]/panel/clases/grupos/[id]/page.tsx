@@ -6,6 +6,7 @@ import { minutesToTime } from "@/lib/slots";
 import { todayInTz, dateOnlyUtc, shiftDate, dayOfWeekOf } from "@/lib/availability";
 import { goesOn, isMonthStr, monthEnd, monthLabel, monthOf, monthStart, shiftMonth } from "@/lib/clases";
 import { ActionForm } from "@/components/ui/action-form";
+import { AddPanel, Card } from "@/components/ui/card";
 import { ConfirmForm } from "@/components/ui/confirm-form";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PersonaPicker } from "@/components/panel/persona-picker";
@@ -123,8 +124,11 @@ export default async function GrupoPage({
     return { texto: libre ? `Libre · ${usadas} usadas` : `${usadas}/${total} clases`, excedido: !libre && usadas > total, debe: saldo > 0 };
   };
 
+  const dowHoy = dayOfWeekOf(today);
+  const claseHoy = g.active ? vigentes.find((s) => s.dayOfWeek === dowHoy && s.validFrom <= todayD) : undefined;
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <div>
         <Link href={base} className="text-sm text-slate-400 hover:text-white">
           ← Clases
@@ -138,33 +142,48 @@ export default async function GrupoPage({
           {g.capacity ? ` · cupo ${g.capacity} por clase` : ""}
           {g.instructor ? ` · profe ${g.instructor}` : ""}
         </p>
+        {claseHoy && (
+          <Link
+            href={`${base}/asistencia/${g.id}?fecha=${today}&hora=${minutesToTime(claseHoy.startMinutes)}`}
+            className="mt-3 block rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-4 py-3 text-center text-sm font-semibold text-[#06121f] sm:inline-block"
+          >
+            Tomar asistencia de hoy · {minutesToTime(claseHoy.startMinutes)}
+          </Link>
+        )}
       </div>
 
       {/* Horarios */}
-      <section>
-        <h3 className="font-semibold text-white">Horarios</h3>
-        <p className="text-xs text-slate-500">Cada horario ocupa la cancha en la agenda todas las semanas.</p>
-        <ul className="mt-3 space-y-2">
+      <Card
+        title="Horarios"
+        count={vigentes.length}
+        hint={vigentes.length ? vigentes.map((s) => `${DIA_CORTO[s.dayOfWeek]} ${minutesToTime(s.startMinutes)}`).join(" · ") : "Ocupan la cancha en la agenda todas las semanas"}
+        defaultOpen={vigentes.length === 0}
+      >
+        <ul className="space-y-2">
           {vigentes.length === 0 && <li className="text-sm text-slate-400">Sin horarios todavía.</li>}
           {vigentes.map((s) => {
             const n = g.members.filter((m) => goesOn(m.days, s.dayOfWeek)).length;
             return (
-              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-surface/50 px-4 py-2.5">
-                <span className="text-sm text-slate-200">
-                  <span className="font-semibold text-white">{DIA_LARGO[s.dayOfWeek]}</span> {minutesToTime(s.startMinutes)}–
-                  {minutesToTime(s.endMinutes)} · {s.court.name}
-                  <span className={`ml-2 ${g.capacity && n >= g.capacity ? "text-amber-300" : "text-slate-400"}`}>
-                    · {n}
-                    {g.capacity ? `/${g.capacity}` : ""} alumnos
+              <li key={s.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.02] px-3 py-2.5">
+                <span className="min-w-0">
+                  <span className="block font-semibold text-white">
+                    {DIA_LARGO[s.dayOfWeek]} {minutesToTime(s.startMinutes)}–{minutesToTime(s.endMinutes)}
                   </span>
-                  {s.validFrom > todayD && <span className="ml-2 text-xs text-slate-500">desde {s.validFrom.toISOString().slice(0, 10)}</span>}
+                  <span className="block text-xs text-slate-400">
+                    {s.court.name} ·{" "}
+                    <span className={g.capacity && n >= g.capacity ? "text-amber-300" : ""}>
+                      {n}
+                      {g.capacity ? `/${g.capacity}` : ""} alumnos
+                    </span>
+                    {s.validFrom > todayD && ` · desde ${s.validFrom.toISOString().slice(0, 10)}`}
+                  </span>
                 </span>
                 {g.active && (
                   <ConfirmForm action={quitarHorarioGrupo} message="¿Quitar este horario? Libera la cancha desde hoy; la asistencia ya tomada queda.">
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="groupId" value={g.id} />
                     <input type="hidden" name="id" value={s.id} />
-                    <SubmitButton pendingText="Quitando…" className="rounded-lg border border-red-500/20 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10">
+                    <SubmitButton pendingText="Quitando…" className="shrink-0 rounded-lg px-2 py-2 text-xs text-slate-400 hover:text-red-300">
                       Quitar
                     </SubmitButton>
                   </ConfirmForm>
@@ -183,36 +202,36 @@ export default async function GrupoPage({
           </p>
         )}
         {g.active && courts.length > 0 && (
-          <details className="mt-3 rounded-2xl border border-white/8 bg-surface/30 p-4" open={vigentes.length === 0}>
-            <summary className="cursor-pointer text-sm font-semibold text-brand-200">+ Agregar horarios</summary>
-            <ActionForm action={agregarHorarioGrupo} submitLabel="Guardar horarios" reset okText="✓ Horarios agregados." className="mt-3 space-y-3">
-              <input type="hidden" name="slug" value={slug} />
-              <input type="hidden" name="groupId" value={g.id} />
-              <HorariosInput courts={courts} required />
-            </ActionForm>
-          </details>
+          <div className="mt-3">
+            <AddPanel label="Agregar días u horarios" defaultOpen={vigentes.length === 0}>
+              <ActionForm action={agregarHorarioGrupo} submitLabel="Guardar horarios" reset okText="✓ Horarios agregados." className="space-y-3">
+                <input type="hidden" name="slug" value={slug} />
+                <input type="hidden" name="groupId" value={g.id} />
+                <HorariosInput courts={courts} required />
+              </ActionForm>
+            </AddPanel>
+          </div>
         )}
-      </section>
+      </Card>
 
       {/* Alumnos */}
-      <section>
-        <h3 className="font-semibold text-white">Alumnos del grupo</h3>
-        <p className="text-xs text-slate-500">
-          Marcá a qué días va cada uno (pack de 4 = 1 día por semana, pack de 8 = 2). Sin días marcados = va a todos.
-        </p>
-        <ul className="mt-3 space-y-2">
+      <Card title="Alumnos" count={g.members.length} hint={`Pack de ${monthLabel(mes)} de cada uno`} defaultOpen>
+        <ul className="space-y-2">
           {g.members.length === 0 && <li className="text-sm text-slate-400">Todavía no hay alumnos.</li>}
           {g.members.map((m) => {
             const p = packDe(m.customerId);
             return (
-              <li key={m.id} className="rounded-xl border border-white/8 bg-surface/50 px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <li key={m.id} className="rounded-xl border border-white/8 bg-white/[0.02] px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <Link href={`/club/${slug}/panel/clientes/${m.customerId}`} className="font-medium text-white hover:underline">
                       {m.customer.name}
                     </Link>
                     <p className={`text-xs ${p ? (p.excedido ? "text-red-300" : "text-slate-400") : "text-amber-300"}`}>
-                      {p ? `${monthLabel(mes)}: ${p.texto}${p.debe ? " · debe" : ""}` : `Sin pack en ${monthLabel(mes)}`}
+                      {p ? `${p.texto}${p.debe ? " · debe plata" : ""}` : "Sin pack este mes"}
+                      {diasGrupo.length > 1 && (
+                        <span className="text-slate-500"> · {m.days.length ? m.days.map((d) => DIA_CORTO[d]).join(", ") : "todos los días"}</span>
+                      )}
                     </p>
                   </div>
                   <ConfirmForm action={quitarMiembro} message={`¿Sacar a ${m.customer.name} del grupo? Su asistencia y packs quedan guardados.`}>
@@ -224,56 +243,62 @@ export default async function GrupoPage({
                   </ConfirmForm>
                 </div>
                 {diasGrupo.length > 1 && (
+                  <details className="mt-1">
+                  <summary className="cursor-pointer text-xs text-brand-200">Cambiar días</summary>
                   <form action={editarDiasMiembro} className="mt-2 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="id" value={m.id} />
                     {diasGrupo.map((d) => (
-                      <label key={d} className="flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-xs text-slate-300">
-                        <input type="checkbox" name="days" value={d} defaultChecked={m.days.includes(d)} className="accent-brand-400" />
+                      <label key={d} className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-200">
+                        <input type="checkbox" name="days" value={d} defaultChecked={m.days.includes(d)} className="h-4 w-4 accent-brand-400" />
                         {DIA_CORTO[d]}
                       </label>
                     ))}
-                    <SubmitButton pendingText="…" className="rounded-lg bg-white/5 px-2.5 py-1 text-xs text-slate-200 hover:bg-white/10">
-                      Guardar días
+                    <SubmitButton pendingText="…" className="rounded-lg bg-brand-500/20 px-3 py-2 text-sm font-medium text-brand-100 hover:bg-brand-500/30">
+                      Guardar
                     </SubmitButton>
                   </form>
+                  </details>
                 )}
               </li>
             );
           })}
         </ul>
 
+        <div className="mt-3">
+        <AddPanel label="Sumar alumno al grupo" defaultOpen={g.members.length === 0}>
         <ActionForm
           action={agregarMiembro}
           submitLabel="Sumar al grupo"
           reset
           okText="✓ Agregado."
-          className="mt-3 grid gap-3 rounded-2xl border border-white/8 bg-surface/30 p-4 sm:grid-cols-2"
+          className="grid gap-3 sm:grid-cols-2"
           footerClass="sm:col-span-2"
         >
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="groupId" value={g.id} />
           <div className="sm:col-span-2">
-            <PersonaPicker slug={slug} search={buscarPersonas} label="Sumar alumno" inputClass={inputClass} labelClass={labelClass} />
+            <PersonaPicker slug={slug} search={buscarPersonas} label="Nombre del alumno" inputClass={inputClass} labelClass={labelClass} />
           </div>
           {diasGrupo.length > 1 && (
             <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-              <span className="text-xs text-slate-400">Va los días:</span>
+              <span className="w-full text-xs text-slate-400">¿Qué días viene? (si no tocás ninguno, todos)</span>
               {diasGrupo.map((d) => (
-                <label key={d} className="flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-xs text-slate-300">
-                  <input type="checkbox" name="days" value={d} className="accent-brand-400" />
+                <label key={d} className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-sm text-slate-200">
+                  <input type="checkbox" name="days" value={d} className="h-4 w-4 accent-brand-400" />
                   {DIA_CORTO[d]}
                 </label>
               ))}
             </div>
           )}
         </ActionForm>
-      </section>
+        </AddPanel>
+        </div>
+      </Card>
 
       {/* Planilla del mes */}
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold text-white">Asistencia · {monthLabel(mes)}</h3>
+      <Card title={`Asistencia de ${monthLabel(mes)}`} hint="Tocá una fecha para tomar o corregir la asistencia" defaultOpen={Boolean(sp.mes)}>
+        <div className="flex items-center justify-end gap-2">
           <div className="flex gap-2 text-sm">
             <Link href={`?mes=${shiftMonth(mes, -1)}`} className="rounded-lg border border-white/10 px-3 py-1 text-slate-300 hover:bg-white/5">
               ←
@@ -345,18 +370,15 @@ export default async function GrupoPage({
           </div>
         )}
         <p className="mt-2 text-xs text-slate-500">✓ vino · A avisó · ✗ faltó · R recuperó · con borde = no descontó del pack</p>
-      </section>
+      </Card>
 
       {/* Datos del grupo */}
-      <section>
-        <details className="rounded-2xl border border-white/8 bg-surface/30 p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-200">Editar datos del grupo</summary>
-          <ActionForm action={editarGrupo} submitLabel="Guardar" className="mt-4 grid gap-3 sm:grid-cols-2" footerClass="sm:col-span-2">
+      <Card title="Datos del grupo" hint="Nombre, profe, cupo">
+          <ActionForm action={editarGrupo} submitLabel="Guardar" className="grid gap-3 sm:grid-cols-2" footerClass="sm:col-span-2">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={g.id} />
             <GrupoFields g={g} />
           </ActionForm>
-        </details>
         {esAdmin && (
           <ConfirmForm
             action={archivarGrupo}
@@ -365,7 +387,7 @@ export default async function GrupoPage({
                 ? "¿Archivar este grupo? Deja de ocupar la cancha desde hoy. La asistencia y los packs quedan guardados."
                 : "¿Reactivar este grupo? Después volvé a cargar sus horarios."
             }
-            className="mt-3"
+            className="mt-4 border-t border-white/5 pt-3"
           >
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="id" value={g.id} />
@@ -374,7 +396,7 @@ export default async function GrupoPage({
             </SubmitButton>
           </ConfirmForm>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

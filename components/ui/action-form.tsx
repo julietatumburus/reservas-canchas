@@ -15,7 +15,7 @@ export function ActionForm({
   okText = "✓ Guardado.",
   reset = false,
   className = "",
-  buttonClass = "rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-2.5 text-sm font-semibold text-[#06121f] disabled:opacity-60",
+  buttonClass = "w-full rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-3 text-sm font-semibold text-[#06121f] disabled:opacity-60 sm:w-auto sm:py-2.5",
   footerClass = "",
   onOk,
 }: {

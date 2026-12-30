@@ -157,7 +157,7 @@ export function AsistenciaForm({
           type="button"
           onClick={guardar}
           disabled={pending}
-          className="rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-6 py-2.5 text-sm font-semibold text-[#06121f] disabled:opacity-60"
+          className="w-full rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-6 py-3 text-base font-semibold text-[#06121f] disabled:opacity-60 sm:w-auto sm:py-2.5 sm:text-sm"
         >
           {pending ? "Guardando…" : "Guardar asistencia"}
         </button>
@@ -181,10 +181,10 @@ function Fila({
     ? [{ s: "RECUPERA" as Status, label: "Recupera", cls: "bg-sky-500/20 text-sky-200 border-sky-400/40" }]
     : OPCIONES;
   return (
-    <li className="rounded-xl border border-white/8 bg-surface/50 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <li className={`rounded-xl border bg-surface/50 p-3 ${r.status ? "border-white/15" : "border-white/8"}`}>
+      <div className="sm:flex sm:items-center sm:justify-between sm:gap-3">
         <div className="min-w-0">
-          <p className="truncate font-medium text-white">
+          <p className="truncate text-base font-medium text-white">
             {r.name}
             {r.guest && (
               <span className="ml-2 rounded bg-sky-500/20 px-1.5 py-0.5 align-middle text-[10px] uppercase text-sky-200">
@@ -196,14 +196,14 @@ function Fila({
             {r.pack ?? "Sin pack este mes"}
           </p>
         </div>
-        <div className="flex gap-1.5">
+        <div className={`mt-2 grid gap-1.5 sm:mt-0 sm:flex ${r.guest ? "grid-cols-1" : "grid-cols-3"}`}>
           {opciones.map((o) => (
             <button
               key={o.s}
               type="button"
               onClick={() => marcar(r.customerId, o.s)}
               className={[
-                "rounded-lg border px-3 py-2 text-xs font-semibold transition-colors",
+                "rounded-lg border px-3 py-3 text-sm font-semibold transition-colors sm:py-2",
                 r.status === o.s ? o.cls : "border-white/10 text-slate-300 hover:bg-white/5",
               ].join(" ")}
             >
@@ -213,14 +213,14 @@ function Fila({
         </div>
       </div>
       {r.status && (
-        <label className="mt-2 flex items-center gap-2 text-xs text-slate-400">
+        <label className="mt-2 flex items-center gap-2 py-1 text-sm text-slate-400">
           <input
             type="checkbox"
             checked={r.debits}
             onChange={(e) => set(r.customerId, { debits: e.target.checked })}
-            className="h-4 w-4 accent-brand-400"
+            className="h-5 w-5 accent-brand-400"
           />
-          Descuenta una clase del pack
+          Descuenta del pack
           {r.status === "AVISO" && !r.debits && <span className="text-amber-300">· la puede recuperar en el mes</span>}
         </label>
       )}

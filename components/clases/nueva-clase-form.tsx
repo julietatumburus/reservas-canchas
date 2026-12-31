@@ -102,7 +102,13 @@ export function NuevaClaseForm({
   });
   const [semanal, setSemanal] = useState(false);
   const [days, setDays] = useState<number[]>([dowOf(fecha)]);
-  const [courtId, setCourtId] = useState(courts[0]?.id ?? "");
+  const [deporte, setDeporte] = useState<Sport>("TENIS");
+  const [courtId, setCourtId] = useState(courts.find((c) => c.sport === "TENIS")?.id ?? "");
+  const visibles = courts.filter((c) => c.sport === deporte);
+  const elegirDeporte = (d: Sport) => {
+    setDeporte(d);
+    setCourtId(courts.find((c) => c.sport === d)?.id ?? "");
+  };
 
   const repite = tipo === "grupo" || semanal;
   const s = toMin(start);
@@ -261,15 +267,33 @@ export function NuevaClaseForm({
         </div>
       </Paso>
 
-      <Paso n={4} t="¿En qué cancha?">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {courts.map((c) => (
-            <Opcion key={c.id} on={courtId === c.id} onClick={() => setCourtId(c.id)}>
-              <span aria-hidden>{SPORT[c.sport].icon}</span> {c.name}
-              <span className="block text-xs text-slate-400">{SPORT[c.sport].label}</span>
+      <Paso n={4} t="¿Tenis o pádel? ¿En qué cancha?">
+        <div className="grid grid-cols-2 gap-2">
+          {(["TENIS", "PADEL"] as const).map((d) => (
+            <Opcion key={d} on={deporte === d} onClick={() => elegirDeporte(d)}>
+              <span className="text-base">
+                <span aria-hidden>{SPORT[d].icon}</span> {SPORT[d].label}
+              </span>
             </Opcion>
           ))}
         </div>
+        {visibles.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {visibles.map((c) => (
+              <Opcion key={c.id} on={courtId === c.id} onClick={() => setCourtId(c.id)}>
+                <span aria-hidden>{SPORT[c.sport].icon}</span> {c.name}
+              </Opcion>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+            No tenés canchas de {SPORT[deporte].label.toLowerCase()} cargadas. Andá a{" "}
+            <a href={`/club/${slug}/panel/canchas`} className="font-semibold underline">
+              Canchas
+            </a>
+            , tocá &quot;Editar y horarios&quot; en la cancha y cambiá el deporte.
+          </p>
+        )}
       </Paso>
 
       <Paso n={5} t={tipo === "particular" ? "Precio y profe" : "Profe"}>

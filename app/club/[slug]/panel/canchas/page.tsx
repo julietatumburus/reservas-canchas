@@ -49,9 +49,9 @@ export default async function CanchasPage({
               placeholder="Nombre (ej. Cancha 1)"
               className={inputClass}
             />
-            <select name="sport" className={inputClass} defaultValue="PADEL">
-              <option value="PADEL">Padel</option>
+            <select name="sport" className={inputClass} defaultValue="TENIS">
               <option value="TENIS">Tenis</option>
+              <option value="PADEL">Padel</option>
               <option value="FUTBOL">Fútbol</option>
               <option value="OTRO">Otro</option>
             </select>

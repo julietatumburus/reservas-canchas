@@ -29,10 +29,10 @@ export async function crearCancha(formData: FormData) {
   const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
 
   const name = String(formData.get("name") ?? "").trim();
-  const sportRaw = String(formData.get("sport") ?? "PADEL");
+  const sportRaw = String(formData.get("sport") ?? "TENIS");
   const sport: Sport = (SPORTS as readonly string[]).includes(sportRaw)
     ? (sportRaw as Sport)
-    : "PADEL";
+    : "TENIS";
   const surface = String(formData.get("surface") ?? "").trim();
   const indoor = formData.get("indoor") === "on";
 

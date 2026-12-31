@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/lib/generated/prisma/client";
 
 // Invitación de un alumno a la app para ver su pack y sus clases. El link
 // lleva el token en claro; en la DB solo queda su hash. Un solo uso.
@@ -50,29 +51,53 @@ export async function aceptarInvitacionAlumno(token: string, user: { id: string;
       where: { clubId: alumno.clubId, userId: user.id, id: { not: alumno.id } },
       select: { id: true },
     });
-    if (previa) {
-      const from = previa.id;
-      const to = alumno.id;
-      await tx.booking.updateMany({ where: { customerId: from }, data: { customerId: to } });
-      await tx.recurringBooking.updateMany({ where: { customerId: from }, data: { customerId: to } });
-      await tx.classAttendee.updateMany({ where: { customerId: from }, data: { customerId: to } });
-      await tx.studentPack.updateMany({ where: { customerId: from }, data: { customerId: to } });
-      // Filas únicas por (grupo|clase, persona): si ya estaba en las dos, queda la del alumno.
-      const grupos = await tx.groupMember.findMany({ where: { customerId: to }, select: { groupId: true } });
-      await tx.groupMember.deleteMany({ where: { customerId: from, groupId: { in: grupos.map((g) => g.groupId) } } });
-      await tx.groupMember.updateMany({ where: { customerId: from }, data: { customerId: to } });
-      const ses = await tx.attendance.findMany({ where: { customerId: to }, select: { sessionId: true } });
-      await tx.attendance.deleteMany({ where: { customerId: from, sessionId: { in: ses.map((s) => s.sessionId) } } });
-      await tx.attendance.updateMany({ where: { customerId: from }, data: { customerId: to } });
-      const fijos = await tx.recurringMember.findMany({ where: { customerId: to }, select: { recurringId: true } });
-      await tx.recurringMember.deleteMany({ where: { customerId: from, recurringId: { in: fijos.map((f) => f.recurringId) } } });
-      await tx.recurringMember.updateMany({ where: { customerId: from }, data: { customerId: to } });
-      await tx.customer.delete({ where: { id: from } });
-    }
+    if (previa) await fusionarFichas(tx, previa.id, alumno.id);
     await tx.customer.update({
       where: { id: alumno.id },
       data: { userId: user.id, email: alumno.email ?? user.email?.toLowerCase() ?? null },
     });
   });
   return { ok: true as const, club: alumno.club };
+}
+
+/**
+ * Junta dos fichas de la misma persona: todo lo de `from` (reservas, turnos
+ * fijos, packs, grupos, asistencia) pasa a `to` y `from` se borra. Si `to` no
+ * tiene cuenta, datos de contacto o precio especial, se toman de `from`.
+ */
+export async function fusionarFichas(tx: Prisma.TransactionClient, from: string, to: string) {
+  if (from === to) return;
+  const [a, b] = await Promise.all([
+    tx.customer.findUniqueOrThrow({ where: { id: from } }),
+    tx.customer.findUniqueOrThrow({ where: { id: to } }),
+  ]);
+  if (a.clubId !== b.clubId) throw new Error("CLUB_MISMATCH");
+  await tx.booking.updateMany({ where: { customerId: from }, data: { customerId: to } });
+  await tx.recurringBooking.updateMany({ where: { customerId: from }, data: { customerId: to } });
+  await tx.classAttendee.updateMany({ where: { customerId: from }, data: { customerId: to } });
+  await tx.studentPack.updateMany({ where: { customerId: from }, data: { customerId: to } });
+  // Filas únicas por (grupo|clase, persona): si ya estaba en las dos, queda la de `to`.
+  const grupos = await tx.groupMember.findMany({ where: { customerId: to }, select: { groupId: true } });
+  await tx.groupMember.deleteMany({ where: { customerId: from, groupId: { in: grupos.map((g) => g.groupId) } } });
+  await tx.groupMember.updateMany({ where: { customerId: from }, data: { customerId: to } });
+  const ses = await tx.attendance.findMany({ where: { customerId: to }, select: { sessionId: true } });
+  await tx.attendance.deleteMany({ where: { customerId: from, sessionId: { in: ses.map((s) => s.sessionId) } } });
+  await tx.attendance.updateMany({ where: { customerId: from }, data: { customerId: to } });
+  const fijos = await tx.recurringMember.findMany({ where: { customerId: to }, select: { recurringId: true } });
+  await tx.recurringMember.deleteMany({ where: { customerId: from, recurringId: { in: fijos.map((f) => f.recurringId) } } });
+  await tx.recurringMember.updateMany({ where: { customerId: from }, data: { customerId: to } });
+  await tx.customer.delete({ where: { id: from } });
+  await tx.customer.update({
+    where: { id: to },
+    data: {
+      userId: b.userId ?? a.userId,
+      phone: b.phone ?? a.phone,
+      phoneDigits: b.phoneDigits ?? a.phoneDigits,
+      email: b.email ?? a.email,
+      notes: b.notes ?? a.notes,
+      discountPct: b.discountPct ?? a.discountPct,
+      privatePriceCents: b.privatePriceCents ?? a.privatePriceCents,
+      ...(b.type === "JUGADOR" && a.type === "ALUMNO" ? { type: "ALUMNO" as const } : {}),
+    },
+  });
 }

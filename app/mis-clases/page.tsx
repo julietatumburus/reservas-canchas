@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth, signOut } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { vincularPorEmail } from "@/lib/customers";
 import { formatCents, minutesToTime } from "@/lib/slots";
 import { todayInTz, dateOnlyUtc } from "@/lib/availability";
 import { goesOn, monthLabel, monthOf, packSummary, payMethodLabel } from "@/lib/clases";
@@ -26,6 +27,7 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
   if (!session?.user) redirect("/ingresar?callbackUrl=/mis-clases");
   const { bienvenido } = await searchParams;
 
+  await vincularPorEmail(session.user.id, session.user.email);
   // Solo lo del propio alumno (fichas vinculadas a su cuenta).
   const fichas = await prisma.customer.findMany({
     where: { userId: session.user.id },
@@ -44,6 +46,14 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
                 select: { dayOfWeek: true, startMinutes: true, endMinutes: true, validFrom: true, validUntil: true, court: { select: { name: true } } },
               },
             },
+          },
+        },
+      },
+      recurringMemberships: {
+        where: { recurring: { active: true } },
+        select: {
+          recurring: {
+            select: { dayOfWeek: true, startMinutes: true, endMinutes: true, validFrom: true, validUntil: true, instructor: true, court: { select: { name: true } } },
           },
         },
       },
@@ -73,7 +83,7 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
       },
     },
   });
-  const conClases = fichas.filter((f) => f.groups.length + f.packs.length + f.attendance.length > 0);
+  const conClases = fichas.filter((f) => f.groups.length + f.packs.length + f.attendance.length + f.recurringMemberships.length > 0);
 
   async function cerrarSesion() {
     "use server";
@@ -125,6 +135,12 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
                 .filter((s) => s.validFrom <= todayD && (!s.validUntil || s.validUntil >= todayD) && goesOn(m.days, s.dayOfWeek))
                 .map((s) => ({ ...s, grupo: m.group.name, profe: m.group.instructor })),
             )
+            .concat(
+              f.recurringMemberships
+                .map((m) => m.recurring)
+                .filter((s) => s.validFrom <= todayD && (!s.validUntil || s.validUntil >= todayD))
+                .map((s) => ({ ...s, grupo: "Clase particular", profe: s.instructor })),
+            )
             .sort((a, b) => ORDEN.indexOf(a.dayOfWeek) - ORDEN.indexOf(b.dayOfWeek) || a.startMinutes - b.startMinutes);
           const asisMes = f.attendance.filter((a) => a.session.date.toISOString().slice(0, 7) === mes);
           const vinoMes = asisMes.filter((a) => a.status === "PRESENTE" || a.status === "RECUPERA").length;
@@ -136,10 +152,12 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
               {/* Pack del mes */}
               <div className="mt-3 space-y-3">
                 {packsMes.length === 0 ? (
+                  f.groups.length + f.packs.length === 0 ? null : (
                   <div className="rounded-2xl border border-amber-400/20 bg-amber-500/5 p-5">
                     <p className="font-semibold text-amber-100">Sin pack en {monthLabel(mes)}</p>
                     <p className="mt-1 text-sm text-amber-200/70">Consultá con el club para renovarlo.</p>
                   </div>
+                  )
                 ) : (
                   packsMes.map((k) => {
                     const paid = k.payments.reduce((s, x) => s + x.amountCents, 0);

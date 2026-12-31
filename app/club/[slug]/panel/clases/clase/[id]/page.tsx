@@ -10,7 +10,10 @@ import { ConfirmForm } from "@/components/ui/confirm-form";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ClaseDelDiaForm, type AlumnoDia } from "@/components/clases/clase-del-dia-form";
 import { buscarPersonas } from "../../../actions";
-import { guardarClaseDelDia, restaurarClaseDelDia } from "../../actions";
+import { guardarClaseDelDia, restaurarClaseDelDia, crearAlumnoRapido, agregarAlumnoFijo, quitarAlumnoFijo } from "../../actions";
+import { Card } from "@/components/ui/card";
+import { ActionForm } from "@/components/ui/action-form";
+import { PersonaPicker } from "@/components/panel/persona-picker";
 
 const fmtDia = (d: string) => {
   const s = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(dateOnlyUtc(d));
@@ -71,14 +74,19 @@ export default async function ClaseDelDiaPage({
     else if (p) p.status = "PRESENTE";
   });
 
+  const fijos = fijo.members.length
+    ? fijo.members.map((m) => ({ id: m.customer.id, name: m.customer.name }))
+    : fijo.customer
+      ? [{ id: fijo.customer.id, name: fijo.customer.name }]
+      : [];
   const sport = sportOf(fijo.court.sport);
   const prev = shiftDate(fecha, -7);
   const next = shiftDate(fecha, 7);
 
   return (
     <div className="space-y-4">
-      <Link href={`${base}/agenda?fecha=${fecha}`} className="text-sm text-slate-400 hover:text-white">
-        ← Agenda de clases
+      <Link href={`${base}?fecha=${fecha}`} className="text-sm text-slate-400 hover:text-white">
+        ← Calendario
       </Link>
       <div className="rounded-2xl border border-white/8 bg-surface/50 p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -119,7 +127,51 @@ export default async function ClaseDelDiaPage({
         precios={{ p1: club.classPrice1Cents, p2: club.classPrice2Cents, p3: club.classPrice3Cents }}
         action={guardarClaseDelDia}
         buscar={buscarPersonas}
+        crear={crearAlumnoRapido}
       />
+
+      <Card title="Alumnos de todas las semanas" count={fijos.length} hint="Sumá o sacá alumnos de esta clase fija">
+        <ul className="space-y-1.5">
+          {fijos.map((m) => (
+            <li key={m.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-3 py-2.5">
+              <span className="text-sm text-white">{m.name}</span>
+              {fijos.length > 1 && (
+                <ConfirmForm action={quitarAlumnoFijo} message={`¿Sacar a ${m.name} de esta clase? Deja de aparecer las próximas semanas.`}>
+                  <input type="hidden" name="slug" value={slug} />
+                  <input type="hidden" name="recurringId" value={fijo.id} />
+                  <input type="hidden" name="customerId" value={m.id} />
+                  <SubmitButton pendingText="…" className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-red-300">
+                    Sacar
+                  </SubmitButton>
+                </ConfirmForm>
+              )}
+            </li>
+          ))}
+        </ul>
+        <ActionForm
+          action={agregarAlumnoFijo}
+          submitLabel="Sumar a la clase"
+          reset
+          okText="✓ Sumado."
+          className="mt-3 space-y-2"
+          buttonClass="w-full rounded-xl border border-white/15 py-3 text-sm font-semibold text-white hover:bg-white/5 sm:w-auto sm:px-6"
+        >
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="recurringId" value={fijo.id} />
+          <PersonaPicker
+            slug={slug}
+            search={buscarPersonas}
+            label="Sumar alumno"
+            nameField="customerName"
+            phoneField="customerPhone"
+            idField="customerId"
+            placeholder="Escribí el nombre (si es nuevo, se crea)"
+            required
+            inputClass="w-full rounded-xl border border-white/15 bg-surface px-3 py-3 text-base text-white placeholder:text-slate-500 focus:border-brand-400 focus:outline-none"
+            labelClass="flex flex-col gap-1 text-sm font-medium text-slate-300"
+          />
+        </ActionForm>
+      </Card>
 
       {ses && (
         <ConfirmForm action={restaurarClaseDelDia} message="¿Volver este día a como era? Se borra la asistencia y el monto vuelve al normal.">

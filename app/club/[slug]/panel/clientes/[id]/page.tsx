@@ -4,7 +4,8 @@ import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { DAYS, formatCents, minutesToTime } from "@/lib/slots";
 import { digits } from "@/lib/customers";
-import { editarPersona, borrarPersona } from "../../actions";
+import { editarPersona, borrarPersona, unificarPersonas, buscarPersonas } from "../../actions";
+import { PersonaPicker } from "@/components/panel/persona-picker";
 import { PersonaForm } from "@/components/panel/persona-form";
 import { ConfirmForm } from "@/components/ui/confirm-form";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -32,10 +33,10 @@ export default async function PersonaPage({
   searchParams,
 }: {
   params: Promise<{ slug: string; id: string }>;
-  searchParams: Promise<{ noborrar?: string }>;
+  searchParams: Promise<{ noborrar?: string; unificado?: string }>;
 }) {
   const { slug, id } = await params;
-  const { noborrar } = await searchParams;
+  const { noborrar, unificado } = await searchParams;
   const { club, role, isSuperadmin } = await requireClubAccess(slug);
   const esAdmin = isSuperadmin || role === "OWNER" || role === "ADMIN";
 
@@ -350,6 +351,37 @@ export default async function PersonaPage({
             ))}
           </div>
         )}
+      </section>
+
+      <section id="unificar" className="mt-8 rounded-2xl border border-white/8 bg-surface/40 p-5">
+        <p className="text-sm font-semibold text-white">¿Está cargado dos veces?</p>
+        <p className="mt-1 text-xs text-slate-400">
+          Si esta persona aparece repetida (por ejemplo, se registró sola en la app), buscá la otra ficha y juntalas.
+          Todo (clases, packs, pagos, reservas) queda en esta. No se puede deshacer.
+        </p>
+        {unificado && <p className="mt-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">✓ Fichas unificadas.</p>}
+        <ActionForm
+          action={unificarPersonas}
+          submitLabel="Juntar con esta ficha"
+          pendingLabel="Juntando…"
+          className="mt-3 space-y-2"
+          buttonClass="w-full rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-white hover:bg-white/5 sm:w-auto"
+        >
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="id" value={p.id} />
+          <PersonaPicker
+            slug={slug}
+            search={buscarPersonas}
+            label="La otra ficha"
+            nameField="otraNombre"
+            phoneField="otraTel"
+            idField="otraId"
+            showPhone={false}
+            placeholder="Buscá por nombre o teléfono"
+            inputClass="w-full rounded-xl border border-white/15 bg-surface px-3 py-3 text-base text-white placeholder:text-slate-500 focus:border-brand-400 focus:outline-none"
+            labelClass="flex flex-col gap-1 text-sm font-medium text-slate-300"
+          />
+        </ActionForm>
       </section>
 
       <section className="mt-8 rounded-2xl border border-red-500/15 bg-red-500/5 p-5">

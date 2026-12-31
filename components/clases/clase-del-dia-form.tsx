@@ -36,6 +36,7 @@ export function ClaseDelDiaForm({
   precios,
   action,
   buscar,
+  crear,
 }: {
   slug: string;
   recurringId: string;
@@ -50,6 +51,7 @@ export function ClaseDelDiaForm({
   precios: PreciosClub;
   action: (fd: FormData) => Promise<{ error?: string }>;
   buscar: (slug: string, q: string) => Promise<Persona[]>;
+  crear: (slug: string, name: string) => Promise<{ id: string; name: string; phone: string | null } | { error: string }>;
 }) {
   const router = useRouter();
   const [dictada, setDictada] = useState(!initialCancelled);
@@ -161,6 +163,7 @@ export function ClaseDelDiaForm({
               <AgregarAlumno
                 slug={slug}
                 buscar={buscar}
+                crear={crear}
                 onPick={(p) =>
                   setRows((rs) =>
                     rs.some((r) => r.customerId === p.id)
@@ -239,13 +242,16 @@ export function ClaseDelDiaForm({
 function AgregarAlumno({
   slug,
   buscar,
+  crear,
   onPick,
 }: {
   slug: string;
   buscar: (slug: string, q: string) => Promise<Persona[]>;
+  crear: (slug: string, name: string) => Promise<{ id: string; name: string; phone: string | null } | { error: string }>;
   onPick: (p: Persona) => void;
 }) {
   const [abierto, setAbierto] = useState(false);
+  const [creando, setCreando] = useState(false);
   const [q, setQ] = useState("");
   const [res, setRes] = useState<Persona[]>([]);
   const req = useRef(0);
@@ -298,6 +304,24 @@ function AgregarAlumno({
             </li>
           ))}
         </ul>
+      )}
+      {q.trim().length >= 2 && !res.some((p) => p.name.toLowerCase() === q.trim().toLowerCase()) && (
+        <button
+          type="button"
+          disabled={creando}
+          onClick={async () => {
+            setCreando(true);
+            const r = await crear(slug, q.trim());
+            setCreando(false);
+            if ("error" in r) return;
+            onPick(r);
+            setQ("");
+            setAbierto(false);
+          }}
+          className="mt-2 w-full rounded-xl border border-brand-400/40 bg-brand-500/10 px-3 py-3 text-left text-sm font-medium text-brand-100 disabled:opacity-60"
+        >
+          {creando ? "Creando…" : `+ Es alguien nuevo: crear "${q.trim()}"`}
+        </button>
       )}
     </div>
   );

@@ -84,6 +84,23 @@ export async function upsertJugador(input: {
   const { clubId, userId } = input;
   const email = input.email?.trim().toLowerCase() || null;
   const name = (input.name?.trim() || email?.split("@")[0] || "Jugador").slice(0, 80);
+  // Si el club ya lo había cargado con ese mail (ej. un alumno), se usa esa
+  // ficha en vez de crear otra. Los mails de las cuentas están verificados.
+  if (email) {
+    const ya = await prisma.customer.findUnique({ where: { clubId_userId: { clubId, userId } }, select: { id: true } });
+    if (ya) return ya.id;
+    const cargado = await prisma.customer.findFirst({
+      where: { clubId, userId: null, email: { equals: email, mode: "insensitive" } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
+    if (cargado) {
+      const count = await prisma.customer
+        .updateMany({ where: { id: cargado.id, userId: null }, data: { userId } })
+        .then((r) => r.count, () => 0);
+      if (count === 1) return cargado.id;
+    }
+  }
   const c = await prisma.customer.upsert({
     where: { clubId_userId: { clubId, userId } },
     create: { clubId, userId, type: "JUGADOR", name, email },
@@ -114,4 +131,28 @@ export async function searchCustomers(clubId: string, q: string): Promise<Person
     take: 8,
   });
   return rows;
+}
+
+/**
+ * Une la cuenta con las fichas que los clubes cargaron con su mail (solo en
+ * clubes donde todavía no tiene ficha). Así el alumno que se registra solo ve
+ * sus clases sin necesidad de la invitación.
+ */
+export async function vincularPorEmail(userId: string, email: string | null | undefined) {
+  const e = email?.trim().toLowerCase();
+  if (!e) return;
+  const [mias, cargadas] = await Promise.all([
+    prisma.customer.findMany({ where: { userId }, select: { clubId: true } }),
+    prisma.customer.findMany({
+      where: { userId: null, email: { equals: e, mode: "insensitive" } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, clubId: true },
+    }),
+  ]);
+  const conFicha = new Set(mias.map((m) => m.clubId));
+  for (const c of cargadas) {
+    if (conFicha.has(c.clubId)) continue;
+    conFicha.add(c.clubId);
+    await prisma.customer.updateMany({ where: { id: c.id, userId: null }, data: { userId } }).catch(() => {});
+  }
 }

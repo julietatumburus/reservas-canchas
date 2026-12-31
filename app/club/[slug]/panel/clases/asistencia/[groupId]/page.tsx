@@ -63,10 +63,15 @@ export default async function AsistenciaPage({
 
   const header = (
     <div>
-      <Link href={`${base}/grupos/${g.id}`} className="text-sm text-slate-400 hover:text-white">
-        ← {g.name}
-      </Link>
-      <h2 className="mt-2 text-xl font-bold text-white">Asistencia · {g.name}</h2>
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <Link href={`${base}?fecha=${fecha}`} className="text-slate-400 hover:text-white">
+          ← Calendario
+        </Link>
+        <Link href={`${base}/grupos/${g.id}`} className="text-brand-200 hover:underline">
+          Editar el grupo / alumnos
+        </Link>
+      </div>
+      <h2 className="mt-2 text-xl font-bold text-white">{g.name}</h2>
       <form className="mt-3 flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-xs text-slate-400">
           Día

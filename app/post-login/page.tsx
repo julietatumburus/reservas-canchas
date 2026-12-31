@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { clubUrl } from "@/lib/tenant";
 import { RedirectTo } from "@/components/redirect-to";
+import { vincularPorEmail } from "@/lib/customers";
 
 // Decide a dónde mandar al usuario después de loguearse, según su rol.
 // Es una página (no route handler) para ser un destino válido de redirect()
@@ -23,8 +24,9 @@ export default async function PostLoginPage() {
   // /registrar-club, un link que el superadmin pasa a mano (no está en la web).
   // Alumnos (con clases en algún club y sin reservas propias): a sus clases.
   if (!membership) {
+    await vincularPorEmail(session.user.id, session.user.email);
     const alumno = await prisma.customer.findFirst({
-      where: { userId: session.user.id, OR: [{ packs: { some: {} } }, { groups: { some: {} } }] },
+      where: { userId: session.user.id, OR: [{ packs: { some: {} } }, { groups: { some: {} } }, { recurringMemberships: { some: {} } }] },
       select: { id: true },
     });
     const reservas = alumno ? await prisma.booking.count({ where: { userId: session.user.id } }) : 1;

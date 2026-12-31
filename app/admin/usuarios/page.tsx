@@ -305,6 +305,7 @@ const ACCIONES: Record<string, string> = {
   PACK_DELETE: "Borró un pack de clases",
   ALUMNO_INVITE: "Invitó a un alumno a la app",
   ALUMNO_UNLINK: "Desvinculó la cuenta de un alumno",
+  PERSONA_MERGE: "Unificó dos fichas de la misma persona",
   MEMBER_INVITE: "Invitó al club a",
   MEMBER_INVITE_RESEND: "Reenvió invitación a",
 };

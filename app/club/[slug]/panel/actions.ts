@@ -16,6 +16,7 @@ import { validarSlot, purgeExpiredPending } from "@/lib/booking";
 import { disconnectClubMp, getClubMpToken } from "@/lib/mercadopago";
 import { refundMpPayment } from "@/lib/payments";
 import { audit } from "@/lib/audit";
+import { fusionarFichas } from "@/lib/alumno-invite";
 import { resolveCustomer, searchCustomers, digits, type PersonaLite } from "@/lib/customers";
 import { sendBookingConfirmedEmails } from "@/lib/email";
 import { after } from "next/server";
@@ -933,4 +934,29 @@ export async function borrarPersona(formData: FormData) {
   await prisma.customer.deleteMany({ where: { id, clubId: club.id } });
   revalidatePath(`/club/${slug}/panel/clientes`);
   redirect(`/club/${slug}/panel/clientes`);
+}
+
+/**
+ * Junta dos fichas de la misma persona (ej. el alumno que cargó el club y la
+ * cuenta con la que se registró solo). Todo pasa a la ficha que se está viendo.
+ */
+export async function unificarPersonas(formData: FormData): Promise<{ error?: string }> {
+  const slug = String(formData.get("slug"));
+  const id = String(formData.get("id") ?? "");
+  const otra = String(formData.get("otraId") ?? "");
+  const { club, user } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  if (!otra) return { error: "Buscá y elegí de la lista la otra ficha." };
+  if (otra === id) return { error: "Elegiste la misma persona." };
+  const [a, b] = await Promise.all([
+    prisma.customer.findFirst({ where: { id, clubId: club.id }, select: { id: true, name: true, userId: true } }),
+    prisma.customer.findFirst({ where: { id: otra, clubId: club.id }, select: { id: true, name: true, userId: true } }),
+  ]);
+  if (!a || !b) return { error: "No se encontró la ficha." };
+  if (a.userId && b.userId && a.userId !== b.userId) {
+    return { error: "Las dos fichas tienen cuentas distintas en la app: no se pueden juntar." };
+  }
+  await prisma.$transaction((tx) => fusionarFichas(tx, b.id, a.id));
+  after(() => audit(user, "PERSONA_MERGE", null, { clubId: club.id, keep: a.id, merged: b.id, mergedName: b.name }));
+  revalidatePath(`/club/${slug}/panel`, "layout");
+  redirect(`/club/${slug}/panel/clientes/${a.id}?unificado=1`);
 }

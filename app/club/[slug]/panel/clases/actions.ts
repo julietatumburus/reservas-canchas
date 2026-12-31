@@ -67,13 +67,16 @@ export async function crearGrupo(fd: FormData): Promise<Result> {
   const { club } = await requireClubAccess(slug);
   const data = grupoData(fd);
   if (data.name.length < 2) return { error: "Poné un nombre al grupo (ej. Adultos 17:30)." };
-  const today = dateOnlyUtc(todayInTz(club.timezone));
+  // Empieza hoy, o el día elegido si es más adelante.
+  const hoy = todayInTz(club.timezone);
+  const desde = str(fd, "date");
+  const today = dateOnlyUtc(isValidDateStr(desde) && desde > hoy ? desde : hoy);
   const r = await leerHorarios(club.id, fd.get("horarios"), today);
   if ("error" in r) return r;
   const g = await prisma.classGroup.create({ data: { ...data, clubId: club.id } });
   if (r.franjas.length > 0) await crearFranjasGrupo(club.id, g, r.franjas, today);
   refresh(slug);
-  redirect(`/club/${slug}/panel/clases/grupos/${g.id}`);
+  redirect(`/club/${slug}/panel/clases/grupos/${g.id}?nuevo=1`);
 }
 
 export async function editarGrupo(fd: FormData): Promise<Result> {
@@ -827,4 +830,108 @@ export async function restaurarClaseDelDia(fd: FormData) {
   refresh(slug);
   revalidatePath(`/club/${slug}/panel/recaudacion`);
   redirect(`/club/${slug}/panel/clases/clase/${str(fd, "recurringId")}?fecha=${date}&r=${Date.now()}`);
+}
+
+// ---- Nueva clase (formulario único) ------------------------------------------------
+
+/** Crea una particular (1 a 3 alumnos) o un grupo, según `tipo`. */
+export async function crearClase(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+  const date = str(fd, "date");
+  if (!isValidDateStr(date)) return { error: "Elegí el día." };
+
+  if (str(fd, "tipo") !== "grupo") {
+    const r = await crearParticular(fd);
+    if (r.error) return r;
+    redirect(`/club/${slug}/panel/clases?fecha=${date}`);
+  }
+
+  const court = await prisma.court.findFirst({ where: { id: str(fd, "courtId"), clubId: club.id, active: true } });
+  if (!court) return { error: "Elegí la cancha." };
+  const dias = parseDays(fd);
+  const days = dias.length > 0 ? dias : [dayOfWeekOf(date)];
+  fd.set("sport", court.sport);
+  fd.set("horarios", JSON.stringify([{ days, start: str(fd, "start"), end: str(fd, "end"), courtId: court.id }]));
+  return crearGrupo(fd);
+}
+
+// ---- Alumnos de una clase fija y alta rápida --------------------------------------
+
+/** Crea un alumno con solo el nombre (y teléfono opcional) y lo devuelve. */
+export async function crearAlumnoRapido(
+  slug: string,
+  name: string,
+  phone?: string,
+): Promise<{ id: string; name: string; phone: string | null } | { error: string }> {
+  const { club } = await requireClubAccess(slug);
+  const id = await resolveCustomer({ clubId: club.id, name: String(name ?? ""), phone: String(phone ?? "") });
+  if (!id) return { error: "Escribí el nombre." };
+  const c = await prisma.customer.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, phone: true } });
+  refresh(slug);
+  return c;
+}
+
+/** Arma "Ana", "Ana y Beto", "Ana, Beto y Caro" con los alumnos de la clase fija. */
+async function renombrarFijo(id: string) {
+  const ms = await prisma.recurringMember.findMany({
+    where: { recurringId: id },
+    orderBy: { id: "asc" },
+    include: { customer: { select: { id: true, name: true, phone: true } } },
+  });
+  if (ms.length === 0) return;
+  const ns = ms.map((m) => m.customer.name);
+  const name = ns.length === 1 ? ns[0] : `${ns.slice(0, -1).join(", ")} y ${ns[ns.length - 1]}`;
+  await prisma.recurringBooking.update({
+    where: { id },
+    data: { customerName: name.slice(0, 120), customerId: ms[0].customer.id, customerPhone: ms[0].customer.phone },
+  });
+}
+
+async function fijoDeClase(clubId: string, id: string) {
+  return prisma.recurringBooking.findFirst({ where: { id, clubId, kind: "CLASS", groupId: null } });
+}
+
+/** Suma un alumno a una clase fija (para todas las semanas). */
+export async function agregarAlumnoFijo(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+  const fijo = await fijoDeClase(club.id, str(fd, "recurringId"));
+  if (!fijo) return { error: "Clase no encontrada." };
+  const customerId = await resolveCustomer({
+    clubId: club.id,
+    customerId: str(fd, "customerId") || null,
+    name: str(fd, "customerName", 80),
+    phone: str(fd, "customerPhone", 30),
+  });
+  if (!customerId) return { error: "Escribí el nombre del alumno." };
+  // Si la clase venía sin lista de alumnos, primero se anota al titular.
+  const n = await prisma.recurringMember.count({ where: { recurringId: fijo.id } });
+  if (n === 0 && fijo.customerId && fijo.customerId !== customerId) {
+    await prisma.recurringMember.create({ data: { recurringId: fijo.id, customerId: fijo.customerId } });
+  }
+  await prisma.recurringMember.upsert({
+    where: { recurringId_customerId: { recurringId: fijo.id, customerId } },
+    create: { recurringId: fijo.id, customerId },
+    update: {},
+  });
+  await renombrarFijo(fijo.id);
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/reservas`, "layout");
+  return {};
+}
+
+/** Saca un alumno de una clase fija (de acá en adelante). */
+export async function quitarAlumnoFijo(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+  const fijo = await fijoDeClase(club.id, str(fd, "recurringId"));
+  if (!fijo) return;
+  const customerId = str(fd, "customerId");
+  const n = await prisma.recurringMember.count({ where: { recurringId: fijo.id } });
+  if (n <= 1) return; // siempre queda al menos uno
+  await prisma.recurringMember.deleteMany({ where: { recurringId: fijo.id, customerId } });
+  await renombrarFijo(fijo.id);
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/reservas`, "layout");
 }

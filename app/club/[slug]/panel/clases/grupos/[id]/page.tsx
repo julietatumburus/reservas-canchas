@@ -39,7 +39,7 @@ export default async function GrupoPage({
   searchParams,
 }: {
   params: Promise<{ slug: string; id: string }>;
-  searchParams: Promise<{ mes?: string }>;
+  searchParams: Promise<{ mes?: string; nuevo?: string }>;
 }) {
   const { slug, id } = await params;
   const sp = await searchParams;
@@ -129,9 +129,14 @@ export default async function GrupoPage({
 
   return (
     <div className="space-y-4">
+      {sp.nuevo && (
+        <p className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+          ✓ Grupo creado y anotado en el calendario. Ahora sumá a los alumnos abajo, en <b>Alumnos</b>.
+        </p>
+      )}
       <div>
-        <Link href={base} className="text-sm text-slate-400 hover:text-white">
-          ← Clases
+        <Link href={`${base}/grupos`} className="text-sm text-slate-400 hover:text-white">
+          ← Grupos
         </Link>
         <h2 className="mt-2 text-xl font-bold text-white">
           {g.name}

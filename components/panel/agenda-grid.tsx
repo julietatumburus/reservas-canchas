@@ -6,8 +6,9 @@ import { formatCents } from "@/lib/slots";
 import type { AgendaSlot } from "@/lib/availability";
 import type { PersonaLite as Persona } from "@/lib/customers";
 import { PersonaPicker } from "@/components/panel/persona-picker";
+import { SPORT, type Sport } from "@/lib/sports";
 
-type Court = { id: string; name: string };
+type Court = { id: string; name: string; sport?: Sport };
 type ReservaResult = { error?: string };
 type LiberarResult = { error?: string; aviso?: string } | void;
 type CancelarAction = (fd: FormData) => Promise<LiberarResult>;
@@ -58,6 +59,7 @@ export function AgendaGrid({
                     : "border-white/10 bg-white/[0.03] text-slate-300",
                 ].join(" ")}
               >
+                {c.sport && <span aria-hidden>{SPORT[c.sport].icon} </span>}
                 {c.name}
                 {ocupados > 0 && (
                   <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[11px] text-slate-200">{ocupados}</span>
@@ -77,7 +79,14 @@ export function AgendaGrid({
                 courts.length > 1 && tab !== court.id ? "hidden sm:block" : ""
               }`}
             >
-              <p className="mb-3 font-semibold text-white">{court.name}</p>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <p className="font-semibold text-white">{court.name}</p>
+                {court.sport && (
+                  <span className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${SPORT[court.sport].chip}`}>
+                    {SPORT[court.sport].icon} {SPORT[court.sport].label}
+                  </span>
+                )}
+              </div>
               {slots.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-white/10 px-3 py-6 text-center text-xs text-slate-500">
                   Sin horarios este día.
@@ -102,6 +111,7 @@ export function AgendaGrid({
                       key={slot.start}
                       slot={slot}
                       slug={slug}
+                      date={date}
                       canEdit={canEdit}
                       onBook={() => setSel({ court, slot })}
                       cancelarAction={cancelarAction}
@@ -134,6 +144,7 @@ export function AgendaGrid({
 function SlotRow({
   slot,
   slug,
+  date,
   canEdit,
   onBook,
   cancelarAction,
@@ -142,6 +153,7 @@ function SlotRow({
 }: {
   slot: AgendaSlot;
   slug: string;
+  date: string;
   canEdit: boolean;
   onBook: () => void;
   cancelarAction: CancelarAction;
@@ -234,10 +246,14 @@ function SlotRow({
         {canEdit && slot.recurringId && (
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
-              href={`/club/${slug}/panel/reservas/fijos/${slot.recurringId}`}
+              href={
+                slot.kind === "CLASS"
+                  ? `/club/${slug}/panel/clases/clase/${slot.recurringId}?fecha=${date}`
+                  : `/club/${slug}/panel/reservas/fijos/${slot.recurringId}`
+              }
               className={`${action} border-white/15 text-slate-200 hover:bg-white/5`}
             >
-              Ver / editar
+              {slot.kind === "CLASS" ? "Este día" : "Ver / editar"}
             </Link>
           </div>
         )}

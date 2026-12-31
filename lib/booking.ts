@@ -84,6 +84,8 @@ export async function loadDaySlots(
         active: true,
         validFrom: { lte: dateUtc },
         OR: [{ validUntil: null }, { validUntil: { gte: dateUtc } }],
+        // Una clase fija marcada "no se dictó" ese día libera la cancha.
+        sessions: { none: { date: dateUtc, cancelled: true } },
       },
     }),
     loadPriceRules(clubId),
@@ -267,6 +269,7 @@ export async function validarSlot(
       active: true,
       validFrom: { lte: dateUtc },
       OR: [{ validUntil: null }, { validUntil: { gte: dateUtc } }],
+      sessions: { none: { date: dateUtc, cancelled: true } },
     },
     select: { startMinutes: true, endMinutes: true },
   });

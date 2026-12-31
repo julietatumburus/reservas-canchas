@@ -644,22 +644,28 @@ export async function crearParticular(fd: FormData): Promise<Result> {
       });
       if (choque) return { error: `${DIA_CORTO[dayOfWeek]}: en ese horario ya está el turno fijo de ${choque.customerName}.` };
     }
-    await prisma.recurringBooking.createMany({
-      data: days.map((dayOfWeek) => ({
-        clubId: club.id,
-        courtId,
-        dayOfWeek,
-        startMinutes,
-        endMinutes,
-        priceCents,
-        customerName: name,
-        customerPhone: phone || null,
-        customerId,
-        kind: "CLASS" as const,
-        instructor,
-        validFrom: dateOnlyUtc(date),
-      })),
-    });
+    const miembros = alumnos
+      .map((_, k) => ({ customerId: ids[k], priceCents: partes[k] }))
+      .filter((m): m is { customerId: string; priceCents: number } => Boolean(m.customerId));
+    for (const dayOfWeek of days) {
+      await prisma.recurringBooking.create({
+        data: {
+          clubId: club.id,
+          courtId,
+          dayOfWeek,
+          startMinutes,
+          endMinutes,
+          priceCents,
+          customerName: name,
+          customerPhone: phone || null,
+          customerId,
+          kind: "CLASS",
+          instructor,
+          validFrom: dateOnlyUtc(date),
+          members: { create: miembros },
+        },
+      });
+    }
   } else {
     const { error } = await validarSlot(club.timezone, courtId, date, startMinutes, endMinutes);
     if (error) return { error };
@@ -734,4 +740,91 @@ export async function guardarPrecioEspecial(fd: FormData): Promise<Result> {
   if (r.count === 0) return { error: "Alumno no encontrado." };
   revalidatePath(`/club/${slug}/panel/clientes/${str(fd, "id")}`);
   return {};
+}
+
+// ---- Un día puntual de una clase fija -------------------------------------------------
+
+/**
+ * Guarda lo que pasó un día de una clase fija (particular semanal): quién vino,
+ * el monto de ese día (ej. eran 2 y vino 1, se cobra como individual) y si no
+ * se dictó (libera la cancha y no suma en la recaudación).
+ */
+export async function guardarClaseDelDia(fd: FormData): Promise<Result> {
+  const slug = str(fd, "slug");
+  const { club, user } = await requireClubAccess(slug);
+  const fijo = await prisma.recurringBooking.findFirst({
+    where: { id: str(fd, "recurringId"), clubId: club.id, kind: "CLASS", groupId: null },
+    include: { members: { select: { customerId: true } } },
+  });
+  if (!fijo) return { error: "Clase no encontrada." };
+  const date = str(fd, "date");
+  if (!isValidDateStr(date)) return { error: "Fecha inválida." };
+  const d = dateOnlyUtc(date);
+  if (dayOfWeekOf(date) !== fijo.dayOfWeek || fijo.validFrom > d || (fijo.validUntil && fijo.validUntil < d)) {
+    return { error: "Esa clase no se da ese día." };
+  }
+  const cancelled = fd.get("cancelled") === "1";
+  const priceRaw = fd.get("price");
+  const priceCents = priceRaw === null || priceRaw === "" ? null : pesosToCents(priceRaw);
+  const notes = str(fd, "notes", 300) || null;
+
+  let rows: { customerId: string; status: AttStatus }[] = [];
+  try {
+    const raw = JSON.parse(String(fd.get("rows") ?? "[]")) as unknown;
+    if (!Array.isArray(raw) || raw.length > 10) throw new Error();
+    rows = raw
+      .map((r) => r as Record<string, unknown>)
+      .filter((r) => typeof r.customerId === "string" && ATT_STATUSES.includes(String(r.status) as AttStatus))
+      .map((r) => ({ customerId: String(r.customerId), status: String(r.status) as AttStatus }));
+  } catch {
+    return { error: "Datos inválidos." };
+  }
+  const ids = [...new Set(rows.map((r) => r.customerId))];
+  if (ids.length !== rows.length) return { error: "Hay un alumno repetido." };
+  if (ids.length && (await prisma.customer.count({ where: { clubId: club.id, id: { in: ids } } })) !== ids.length) {
+    return { error: "Alumno no encontrado." };
+  }
+  if (!cancelled && rows.length && date > todayInTz(club.timezone)) {
+    return { error: "La asistencia se marca el día de la clase o después." };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const ses = await tx.classSession.upsert({
+      where: { recurringId_date: { recurringId: fijo.id, date: d } },
+      create: {
+        clubId: club.id,
+        recurringId: fijo.id,
+        date: d,
+        startMinutes: fijo.startMinutes,
+        priceCents: cancelled ? 0 : priceCents,
+        cancelled,
+        notes,
+        createdBy: user.email ?? null,
+      },
+      update: { priceCents: cancelled ? 0 : priceCents, cancelled, notes },
+    });
+    await tx.attendance.deleteMany({ where: { sessionId: ses.id } });
+    if (!cancelled && rows.length) {
+      await tx.attendance.createMany({
+        data: rows.map((r) => ({ sessionId: ses.id, customerId: r.customerId, status: r.status, debits: false })),
+      });
+    }
+  });
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/recaudacion`);
+  return {};
+}
+
+/** Vuelve ese día a como era (monto normal, sin asistencia cargada). */
+export async function restaurarClaseDelDia(fd: FormData) {
+  const slug = str(fd, "slug");
+  const { club } = await requireClubAccess(slug);
+  const date = str(fd, "date");
+  if (!isValidDateStr(date)) return;
+  await prisma.classSession.deleteMany({
+    where: { clubId: club.id, recurringId: str(fd, "recurringId"), date: dateOnlyUtc(date) },
+  });
+  refresh(slug);
+  revalidatePath(`/club/${slug}/panel/recaudacion`);
+  redirect(`/club/${slug}/panel/clases/clase/${str(fd, "recurringId")}?fecha=${date}&r=${Date.now()}`);
 }

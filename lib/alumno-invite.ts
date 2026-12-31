@@ -64,6 +64,9 @@ export async function aceptarInvitacionAlumno(token: string, user: { id: string;
       const ses = await tx.attendance.findMany({ where: { customerId: to }, select: { sessionId: true } });
       await tx.attendance.deleteMany({ where: { customerId: from, sessionId: { in: ses.map((s) => s.sessionId) } } });
       await tx.attendance.updateMany({ where: { customerId: from }, data: { customerId: to } });
+      const fijos = await tx.recurringMember.findMany({ where: { customerId: to }, select: { recurringId: true } });
+      await tx.recurringMember.deleteMany({ where: { customerId: from, recurringId: { in: fijos.map((f) => f.recurringId) } } });
+      await tx.recurringMember.updateMany({ where: { customerId: from }, data: { customerId: to } });
       await tx.customer.delete({ where: { id: from } });
     }
     await tx.customer.update({

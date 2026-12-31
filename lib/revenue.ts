@@ -59,6 +59,13 @@ export async function monthRevenue(
         validFrom: { lte: dateOnlyUtc(lastDay) },
         OR: [{ validUntil: null }, { validUntil: { gte: dateOnlyUtc(first) } }],
       },
+      include: {
+        // Días editados (monto distinto o clase no dictada).
+        sessions: {
+          where: { date: { gte: dateOnlyUtc(first), lte: dateOnlyUtc(lastDay) } },
+          select: { date: true, priceCents: true, cancelled: true },
+        },
+      },
     }),
     prisma.availabilityException.findMany({
       where: {
@@ -124,10 +131,13 @@ export async function monthRevenue(
             (f.startMinutes < c.endMinutes && c.startMinutes < f.endMinutes)),
       );
       if (cerrado) continue;
+      const dia = f.sessions.find((x) => x.date.getTime() === dUtc);
+      if (dia?.cancelled) continue;
+      const cents = dia?.priceCents ?? f.priceCents;
       const t = f.kind === "CLASS" ? r.clasesFijas : r.reservasFijas;
       t.count += 1;
-      t.cents += f.priceCents;
-      if (f.kind === "CLASS") addProfe(f.instructor, f.priceCents);
+      t.cents += cents;
+      if (f.kind === "CLASS") addProfe(f.instructor, cents);
     }
   }
 

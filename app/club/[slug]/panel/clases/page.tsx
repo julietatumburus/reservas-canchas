@@ -9,6 +9,8 @@ import { AddPanel, Card } from "@/components/ui/card";
 import { GrupoFields } from "@/components/clases/grupo-fields";
 import { HorariosInput } from "@/components/clases/horarios-input";
 import { crearGrupo } from "./actions";
+import { SportBadge, SportFilter } from "@/components/ui/sport-filter";
+import { sportOf, parseSportParam, type Sport } from "@/lib/sports";
 
 const DIAS = [
   { d: 1, label: "Lunes" },
@@ -26,7 +28,7 @@ export default async function ClasesPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ nuevo?: string }>;
+  searchParams: Promise<{ nuevo?: string; deporte?: string }>;
 }) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -38,8 +40,8 @@ export default async function ClasesPage({
   const base = `/club/${slug}/panel/clases`;
 
   const meses = Array.from({ length: 6 }, (_, i) => shiftMonth(mes, i - 5));
-  const [courts, grupos, archivados, sesionesHoy, packsMes, activos] = await Promise.all([
-    prisma.court.findMany({ where: { clubId: club.id, active: true }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } }),
+  const [courts, todosGrupos, archivados, sesionesHoy, packsMes, activos] = await Promise.all([
+    prisma.court.findMany({ where: { clubId: club.id, active: true }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, sport: true } }),
     prisma.classGroup.findMany({
       where: { clubId: club.id, active: true },
       orderBy: { name: "asc" },
@@ -71,6 +73,12 @@ export default async function ClasesPage({
     }),
     activeByMonth(club.id, meses),
   ]);
+
+  // Pádel / tenis: filtro solo si el club tiene más de un deporte.
+  const sports = [...new Set([...courts, ...todosGrupos].map((x) => sportOf(x.sport)))] as Sport[];
+  const deporte = parseSportParam(sp.deporte, sports);
+  const grupos = deporte ? todosGrupos.filter((g) => sportOf(g.sport) === deporte) : todosGrupos;
+  const conBadge = sports.length > 1;
 
   // Clases de hoy.
   const hoy = grupos
@@ -118,7 +126,12 @@ export default async function ClasesPage({
     <div className="space-y-6">
       {/* Clases de hoy */}
       <section>
-        <h2 className="text-lg font-semibold text-white">Clases de hoy</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-white">Clases de hoy</h2>
+          <Link href={`${base}/agenda`} className="text-sm text-brand-200 hover:underline">
+            📅 Ver agenda por horas →
+          </Link>
+        </div>
         {hoy.length === 0 ? (
           <p className="mt-2 rounded-2xl border border-dashed border-white/10 px-4 py-4 text-sm text-slate-400">Hoy no hay clases de grupos.</p>
         ) : (
@@ -133,6 +146,7 @@ export default async function ClasesPage({
                   <div className="min-w-0">
                     <p className="text-2xl font-bold text-white">{minutesToTime(s.startMinutes)}</p>
                     <p className="truncate font-semibold text-white">{g.name}</p>
+                    {conBadge && <SportBadge sport={sportOf(g.sport)} />}
                     <p className="truncate text-sm text-slate-400">
                       {s.court.name}
                       {g.instructor ? ` · ${g.instructor}` : ""}
@@ -187,8 +201,14 @@ export default async function ClasesPage({
 
       {/* Grupos */}
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold text-white">Grupos</h2>
-        {grupos.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-white">Grupos</h2>
+          <SportFilter sports={sports} active={deporte} href={(x) => (x ? `?deporte=${x.toLowerCase()}` : "?")} />
+        </div>
+        {grupos.length === 0 && todosGrupos.length > 0 && (
+          <p className="rounded-2xl border border-dashed border-white/10 px-5 py-4 text-center text-sm text-slate-400">No hay grupos de este deporte.</p>
+        )}
+        {todosGrupos.length === 0 && (
           <p className="rounded-2xl border border-dashed border-white/10 bg-surface/30 px-5 py-6 text-center text-sm text-slate-400">
             Todavía no hay grupos. Creá el primero abajo (ej. &quot;Adultos 17:30&quot;).
           </p>
@@ -200,7 +220,10 @@ export default async function ClasesPage({
             className="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-surface/50 px-4 py-3.5 hover:bg-white/[0.04] active:scale-[0.99]"
           >
             <div className="min-w-0">
-              <p className="truncate font-semibold text-white">{g.name}</p>
+              <p className="truncate font-semibold text-white">
+                {g.name}
+                {conBadge && <SportBadge sport={sportOf(g.sport)} className="ml-2 align-middle" />}
+              </p>
               <p className="truncate text-sm text-slate-400">
                 {g.schedules.length === 0
                   ? "Sin horarios"
@@ -217,7 +240,7 @@ export default async function ClasesPage({
           </Link>
         ))}
 
-        <AddPanel label="Nuevo grupo" id="nuevo-grupo" defaultOpen={Boolean(sp.nuevo) || grupos.length === 0}>
+        <AddPanel label="Nuevo grupo" id="nuevo-grupo" defaultOpen={Boolean(sp.nuevo) || todosGrupos.length === 0}>
           <ActionForm action={crearGrupo} submitLabel="Crear grupo" className="grid gap-3 sm:grid-cols-2" footerClass="sm:col-span-2" buttonClass="w-full rounded-xl bg-gradient-to-r from-brand-400 to-accent-400 px-5 py-3 text-sm font-semibold text-[#06121f] disabled:opacity-60 sm:w-auto">
             <input type="hidden" name="slug" value={slug} />
             <GrupoFields />

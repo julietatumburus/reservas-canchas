@@ -4,7 +4,7 @@ import { requireClubAccess } from "@/lib/club";
 import { prisma } from "@/lib/prisma";
 import { DAYS, minutesToTime, generateSlots, formatCents } from "@/lib/slots";
 import { ArrowRightIcon } from "@/components/icons";
-import { agregarHorario, borrarHorario } from "../../actions";
+import { agregarHorario, borrarHorario, editarCancha } from "../../actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ConfirmForm } from "@/components/ui/confirm-form";
 
@@ -44,7 +44,7 @@ export default async function HorariosPage({
         ← Canchas
       </Link>
       <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
-        Horarios · {court.name}
+        {court.name}
       </h1>
       <p className="mt-1 text-sm text-slate-400">
         Elegí los días, el horario y las duraciones de turno. El precio sale solo de{" "}
@@ -53,6 +53,40 @@ export default async function HorariosPage({
         </Link>{" "}
         (precio por hora × duración).
       </p>
+
+      {canEdit && (
+        <form action={editarCancha} className="mt-6 rounded-2xl border border-white/8 bg-surface/50 p-5">
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="courtId" value={court.id} />
+          <p className="text-sm font-semibold text-white">Datos de la cancha</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-400">
+              Nombre
+              <input name="name" required maxLength={60} defaultValue={court.name} className="w-full rounded-xl border border-white/15 bg-surface px-4 py-3 text-sm text-white focus:border-brand-400 focus:outline-none" />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-400">
+              Deporte
+              <select name="sport" defaultValue={court.sport} className="w-full rounded-xl border border-white/15 bg-surface px-4 py-3 text-sm text-white focus:border-brand-400 focus:outline-none">
+                <option value="PADEL">🏓 Pádel</option>
+                <option value="TENIS">🎾 Tenis</option>
+                <option value="FUTBOL">⚽ Fútbol</option>
+                <option value="OTRO">Otro</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-400">
+              Superficie (opcional)
+              <input name="surface" maxLength={60} defaultValue={court.surface ?? ""} className="w-full rounded-xl border border-white/15 bg-surface px-4 py-3 text-sm text-white focus:border-brand-400 focus:outline-none" />
+            </label>
+            <label className="flex items-center gap-2 self-end rounded-xl border border-white/15 bg-surface px-4 py-3 text-sm text-slate-200">
+              <input type="checkbox" name="indoor" defaultChecked={court.indoor} className="accent-brand-400" />
+              Techada
+            </label>
+          </div>
+          <SubmitButton pendingText="Guardando…" className="mt-4 w-full rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-white hover:bg-white/5 sm:w-auto">
+            Guardar cambios
+          </SubmitButton>
+        </form>
+      )}
 
       {canEdit && (
         <form

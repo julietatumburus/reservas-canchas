@@ -45,6 +45,22 @@ export async function crearCancha(formData: FormData) {
   revalidatePath(`/club/${slug}/panel`);
 }
 
+/** Cambia nombre, deporte, superficie y si es techada. */
+export async function editarCancha(formData: FormData) {
+  const slug = String(formData.get("slug"));
+  const courtId = String(formData.get("courtId"));
+  const { club } = await requireClubAccess(slug, ["OWNER", "ADMIN"]);
+  const name = String(formData.get("name") ?? "").trim().slice(0, 60);
+  const sportRaw = String(formData.get("sport") ?? "");
+  if (name.length < 1 || !(SPORTS as readonly string[]).includes(sportRaw)) return;
+  const surface = String(formData.get("surface") ?? "").trim().slice(0, 60);
+  await prisma.court.updateMany({
+    where: { id: courtId, clubId: club.id },
+    data: { name, sport: sportRaw as Sport, surface: surface || null, indoor: formData.get("indoor") === "on" },
+  });
+  revalidatePath(`/club/${slug}`, "layout");
+}
+
 export async function borrarCancha(formData: FormData) {
   const slug = String(formData.get("slug"));
   const courtId = String(formData.get("courtId"));

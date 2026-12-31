@@ -108,7 +108,7 @@ export default async function CanchasPage({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm font-medium text-white hover:bg-white/10"
               >
                 <ClockIcon width={16} height={16} />
-                Horarios
+                Editar y horarios
                 <ArrowRightIcon width={15} height={15} />
               </Link>
 
